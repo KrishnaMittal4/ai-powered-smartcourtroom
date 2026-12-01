@@ -59,8 +59,9 @@ from similar_cases import find_similar, UnknownDocument
 from moot_court import run_moot_court_debate, answer_interlocutory_query, run_human_counsel_debate, reply_human_counsel
 from security import rate_limited, require_admin
 from auth import init_auth_db, create_user, authenticate, make_token, current_user
-from case_workspace import init_case_db, list_cases, create_case, delete_case, list_documents as list_case_documents, get_document_path, save_documents, delete_document as delete_case_document
-from private_case_rag import ask_case, analyze_case
+from case_workspace import init_case_db, list_cases, create_case, delete_case, list_documents as list_case_documents, get_document_path, get_document_status, save_documents, delete_document as delete_case_document
+from private_case_rag import ask_case, ask_case_stream, analyze_case
+from private_case_index import enqueue_document_processing, process_document_incremental
 from case_intelligence import init_intelligence_db, list_notes, add_note, delete_note, overview, build_argument
 from case_engine import init_case_engine_db, get_intelligence, analyze_once, section as intelligence_section, brief as intelligence_brief
 from case_law_mapping import init_issue_map_db, get_issue_map, build_issue_map
@@ -123,8 +124,13 @@ async def lifespan(app: FastAPI):
         print("Production mode: global 848-judgment research corpus is disabled.")
 
     if LOW_MEMORY_MODE:
-        print(f"Low-memory mode: embedding model '{model_name}' will lazy-load on first private RAG use.")
-        embed_model = None
+        from rag_pipeline import _USE_GEMINI_EMBED
+        if _USE_GEMINI_EMBED and os.getenv("GEMINI_API_KEY"):
+            print("Low-memory mode: initializing zero-RAM GeminiEmbedder at startup.")
+            embed_model = load_embedding_model(model_name)
+        else:
+            print(f"Low-memory mode: embedding model '{model_name}' will lazy-load on first private RAG use.")
+            embed_model = None
         reranker = None
         print("Low-memory mode: resident Cross-Encoder disabled; hybrid FAISS+BM25 fusion remains enabled.")
     else:
@@ -144,7 +150,8 @@ async def lifespan(app: FastAPI):
     print("Startup complete. API ready.")
 
     yield
-    # --- shutdown --- (nothing to clean up currently)
+    # --- shutdown ---
+    await supabase_repo.aclose_clients()
     state.clear()
 
 
@@ -320,13 +327,29 @@ def case_documents(case_id: str, user: dict = Depends(current_user)):
 @app.post("/cases/{case_id}/documents")
 async def case_documents_upload(case_id: str, files: list[UploadFile] = File(...), user: dict = Depends(current_user)):
     if len(files) > MAX_UPLOAD_FILES: raise HTTPException(400, f"Upload at most {MAX_UPLOAD_FILES} files at once.")
-    result = {"documents": await save_documents(user["id"], case_id, files, MAX_UPLOAD_MB)}
-    # Invalidate any cached private-case query responses after new documents uploaded
+    docs = await save_documents(user["id"], case_id, files, MAX_UPLOAD_MB)
+    # Enqueue background incremental extraction + chunking + embedding + indexing
+    pending_ids = [d["id"] for d in docs if not d.get("deduplicated") and d.get("processing_status") != "ready"]
+    if pending_ids:
+        enqueue_document_processing(user["id"], case_id, pending_ids, state.get("embed_model"))
     try:
         invalidate_private_case(user["id"], case_id)
     except Exception:
         pass
-    return result
+    return {"documents": docs}
+
+
+@app.get("/cases/{case_id}/documents/{document_id}/status")
+@app.get("/api/cases/{case_id}/documents/{document_id}/status")
+def case_document_status(case_id: str, document_id: str, user: dict = Depends(current_user)):
+    return get_document_status(user["id"], case_id, document_id)
+
+
+@app.post("/cases/{case_id}/documents/{document_id}/retry")
+def case_document_retry(case_id: str, document_id: str, user: dict = Depends(current_user)):
+    doc = get_document_status(user["id"], case_id, document_id)
+    enqueue_document_processing(user["id"], case_id, [document_id], state.get("embed_model"))
+    return {**doc, "processing_status": "queued", "stage_label": "Queued for processing...", "progress_pct": 15}
 
 
 @app.post("/cases/load-sample")
@@ -366,12 +389,28 @@ class CaseQueryRequest(BaseModel):
     mode: str = Field("case", pattern="^(case|global|both)$")
     top_k: int = Field(3, ge=1, le=8)
     verify: bool = True
+    analysis_mode: str = Field("fast", pattern="^(fast|deep)$")
 
 @app.post("/cases/{case_id}/query")
 async def case_query(case_id: str, req: CaseQueryRequest, user: dict = Depends(current_user), _rl: None = Depends(rate_limited("case_query", "CASE_QUERY_PER_MIN", "CASE_QUERY_PER_DAY", 12, 200, use_global=False))):
     return await run_in_threadpool(ask_case, user["id"], case_id, req.question, req.mode, req.top_k, req.verify,
         state.get("embed_model"), state.get("reranker"), state["groq_client"],
-        state.get("index"), state.get("records"))
+        state.get("index"), state.get("records"), req.analysis_mode)
+
+
+@app.post("/cases/{case_id}/query/stream")
+def case_query_stream(case_id: str, req: CaseQueryRequest, user: dict = Depends(current_user), _rl: None = Depends(rate_limited("case_query", "CASE_QUERY_PER_MIN", "CASE_QUERY_PER_DAY", 12, 200, use_global=False))):
+    from case_workspace import assert_case
+    assert_case(user["id"], case_id)
+    return StreamingResponse(
+        ask_case_stream(
+            user["id"], case_id, req.question, req.mode, req.top_k, req.verify,
+            state.get("embed_model"), state.get("reranker"), state["groq_client"],
+            state.get("index"), state.get("records"), req.analysis_mode,
+        ),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )
 
 @app.get("/cases/{case_id}/intelligence")
 def case_intelligence_get(case_id: str, user: dict = Depends(current_user)):

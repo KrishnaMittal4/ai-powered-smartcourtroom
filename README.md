@@ -423,6 +423,36 @@ The clause analyzer (`POST /analyze-document`) allows users to audit legal notic
 - **Image & Camera Photo OCR**: Supports camera photos and image scans (JPG, PNG, WEBP) in addition to digital PDFs and TXT files.
 - **1-Click WhatsApp Export**: Red-flagged findings, response deadlines, and counter-reply drafts can be shared directly via WhatsApp with one click.
 
+## Private Document Analysis Architecture (Incremental & Cached)
+
+Private case workspaces use an incremental ingestion and hybrid retrieval architecture so unchanged PDFs are **never** re-extracted, re-chunked, or re-embedded when a new document is added:
+
+```mermaid
+flowchart TD
+    U[User Uploads PDF] --> API[FastAPI + Auth/Case Check]
+    API --> HASH[SHA-256 Fingerprint Check]
+    HASH -->|Duplicate Ready| REUSE[Reuse Existing Document & Index]
+    HASH -->|New / Modified| BG[Background Ingestion Worker]
+    BG --> EXT[PDF Extraction + Persisted document_pages]
+    EXT --> CHK[Legal Chunking + Role Classification]
+    CHK --> EMB[Batched Embeddings for New Doc Only]
+    EMB --> IDX[Incremental FAISS index.add + BM25 Update]
+    IDX --> DB[Targeted document_chunks Persistence]
+    DB --> READY[Status: READY + Invalidate Case Query Cache]
+```
+
+### Document Processing Lifecycle
+- **States:** `uploaded` → `queued` → `extracting` → `chunking` → `embedding` → `indexing` → `ready` (or `failed` with retry).
+- **Status Polling:** `GET /cases/{case_id}/documents/{document_id}/status` (and `/api/cases/{case_id}/documents/{document_id}/status`) exposes live stage labels and percentages.
+- **Retry:** `POST /cases/{case_id}/documents/{document_id}/retry` re-queues failed documents without disturbing already-indexed files.
+
+### Fast Mode vs Deep Legal Analysis
+- **⚡ Fast Mode (`analysis_mode="fast"`, default):** Hybrid FAISS + BM25 (`candidate_pool_size=40`), lightweight reranking (`rerank_pool_size=10`), deterministic private evidence verification, and SSE token streaming (`POST /cases/{case_id}/query/stream`).
+- **🔬 Deep Legal Analysis (`analysis_mode="deep"`):** Broader retrieval (`candidate_pool_size=80`, `rerank_pool_size=18`), Cross-Encoder reranking, and full LLM citation cross-checking for complex legal reasoning.
+
+### Tenant-Isolated Query Caching
+- Private query results are cached with keys derived from `(user_id, case_id, normalized_question, index_version, analysis_mode, mode)` in Redis (when `REDIS_ENABLED=true`) with an in-memory bounded LRU fallback (`RAG_MEM_CACHE_MAX=256`), and automatically invalidated when documents are added or deleted in that case.
+
 ---
 
 ## ⚖️ Copyright & License

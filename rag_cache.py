@@ -25,7 +25,9 @@ import json
 import logging
 import os
 import re
+import threading
 import time
+from collections import OrderedDict
 from typing import Optional, Any
 
 from redis_client import get_redis
@@ -41,6 +43,9 @@ MODEL_CONFIG = os.getenv("RAG_MODEL_CONFIG", "default")
 CACHE_ENABLED = os.getenv("RAG_CACHE_ENABLED", "true").lower() in {"1", "true", "yes", "on"}
 
 _KEY_PREFIX = "lexai:rag"
+_MEM_CACHE_MAX = int(os.getenv("RAG_MEM_CACHE_MAX", "256"))
+_mem_private_cache: OrderedDict[str, tuple[float, dict, str, str]] = OrderedDict()
+_mem_lock = threading.Lock()
 
 
 def _normalize_query(q: str) -> str:
@@ -61,10 +66,32 @@ def _public_cache_key(query: str, top_k: int, jurisdiction: str = "general") -> 
     return f"{_KEY_PREFIX}:public:{h}"
 
 
-def _private_cache_key(user_id: str, case_id: str, query: str, doc_version: str = "v1") -> str:
+def _private_scope_prefix(user_id: str, case_id: str) -> str:
+    scope_h = _make_hash(str(user_id), str(case_id))
+    return f"{_KEY_PREFIX}:private:{scope_h}"
+
+
+def _private_cache_key(
+    user_id: str,
+    case_id: str,
+    query: str,
+    doc_version: str = "v1",
+    analysis_mode: str = "fast",
+    mode: str = "case",
+) -> str:
     """Private key MUST include user_id and case_id — never shared between tenants."""
-    h = _make_hash(str(user_id), str(case_id), _normalize_query(query), doc_version, PROMPT_VERSION)
-    return f"{_KEY_PREFIX}:private:{h}"
+    prefix = _private_scope_prefix(user_id, case_id)
+    h = _make_hash(
+        str(user_id),
+        str(case_id),
+        _normalize_query(query),
+        doc_version,
+        analysis_mode,
+        mode,
+        PROMPT_VERSION,
+        MODEL_CONFIG,
+    )
+    return f"{prefix}:{h}"
 
 
 def _is_cacheable_response(response: Any) -> bool:
@@ -148,90 +175,125 @@ def set_public_cache(query: str, top_k: int, response: Any, jurisdiction: str = 
 
 # ── Private Case Cache ───────────────────────────────────────────────────────
 
-def get_private_cache(user_id: str, case_id: str, query: str, doc_version: str = "v1") -> Optional[dict]:
+def get_private_cache(
+    user_id: str,
+    case_id: str,
+    query: str,
+    doc_version: str = "v1",
+    analysis_mode: str = "fast",
+    mode: str = "case",
+) -> Optional[dict]:
     """Retrieve a cached private case response. Strictly tenant-isolated."""
     if not CACHE_ENABLED:
         return None
+    key = _private_cache_key(user_id, case_id, query, doc_version, analysis_mode, mode)
     r = get_redis()
-    if r is None:
-        return None
-    key = _private_cache_key(user_id, case_id, query, doc_version)
-    try:
-        raw = r.get(key)
-        if raw:
-            data = _deserialize(raw)
-            if data:
-                logger.info("RAG cache HIT (private)", extra={
-                    "cache_hit": True, "cache_scope": "private",
-                    # Never log user_id or case_id in cache events
-                    "cache_key_suffix": key[-8:]
-                })
-                return {**data, "_cache_hit": True, "_cache_scope": "private"}
-        logger.info("RAG cache MISS (private)", extra={
-            "cache_hit": False, "cache_scope": "private", "cache_key_suffix": key[-8:]
-        })
-        return None
-    except Exception as exc:
-        logger.warning("Redis get failed (private cache): %s", exc)
-        return None
+    if r is not None:
+        try:
+            raw = r.get(key)
+            if raw:
+                data = _deserialize(raw)
+                if data:
+                    logger.info("RAG cache HIT (private)", extra={
+                        "cache_hit": True, "cache_scope": "private",
+                        "cache_key_suffix": key[-8:]
+                    })
+                    return {**data, "_cache_hit": True, "_cache_scope": "private"}
+        except Exception as exc:
+            logger.warning("Redis get failed (private cache): %s", exc)
+
+    # In-memory bounded fallback (strictly keyed on user_id + case_id)
+    now = time.time()
+    with _mem_lock:
+        entry = _mem_private_cache.get(key)
+        if entry is not None:
+            expires_at, data, _, _ = entry
+            if expires_at > now:
+                _mem_private_cache.move_to_end(key)
+                return {**data, "_cache_hit": True, "_cache_scope": "private_mem"}
+            _mem_private_cache.pop(key, None)
+
+    logger.info("RAG cache MISS (private)", extra={
+        "cache_hit": False, "cache_scope": "private", "cache_key_suffix": key[-8:]
+    })
+    return None
 
 
-def set_private_cache(user_id: str, case_id: str, query: str, response: Any, doc_version: str = "v1") -> bool:
+def set_private_cache(
+    user_id: str,
+    case_id: str,
+    query: str,
+    response: Any,
+    doc_version: str = "v1",
+    analysis_mode: str = "fast",
+    mode: str = "case",
+) -> bool:
     """Cache a private case response. Tenant-isolated, shorter TTL."""
     if not CACHE_ENABLED or not _is_cacheable_response(response):
         return False
+    key = _private_cache_key(user_id, case_id, query, doc_version, analysis_mode, mode)
+    stored = False
     r = get_redis()
-    if r is None:
-        return False
-    key = _private_cache_key(user_id, case_id, query, doc_version)
-    payload = _serialize(response)
-    if payload is None:
-        return False
-    try:
-        r.setex(key, PRIVATE_CACHE_TTL_SECONDS, payload)
-        logger.debug("RAG cache SET (private) ttl=%ds", PRIVATE_CACHE_TTL_SECONDS)
-        return True
-    except Exception as exc:
-        logger.warning("Redis set failed (private cache): %s", exc)
-        return False
+    if r is not None:
+        payload = _serialize(response)
+        if payload is not None:
+            try:
+                r.setex(key, PRIVATE_CACHE_TTL_SECONDS, payload)
+                stored = True
+            except Exception as exc:
+                logger.warning("Redis set failed (private cache): %s", exc)
+
+    if isinstance(response, dict):
+        with _mem_lock:
+            _mem_private_cache[key] = (time.time() + PRIVATE_CACHE_TTL_SECONDS, dict(response), str(user_id), str(case_id))
+            _mem_private_cache.move_to_end(key)
+            while len(_mem_private_cache) > _MEM_CACHE_MAX:
+                _mem_private_cache.popitem(last=False)
+            stored = True
+    return stored
 
 
 def invalidate_private_case(user_id: str, case_id: str) -> int:
-    """Invalidate ALL private cache entries for a case (e.g. after document upload/delete).
-    Returns count of deleted keys."""
+    """Invalidate ALL private cache entries for a specific (user_id, case_id)."""
+    deleted = 0
+    u_str, c_str = str(user_id), str(case_id)
+    with _mem_lock:
+        to_del = [k for k, (_, _, u, c) in _mem_private_cache.items() if u == u_str and c == c_str]
+        for k in to_del:
+            _mem_private_cache.pop(k, None)
+            deleted += 1
+
     r = get_redis()
     if r is None:
-        return 0
-    pattern = f"{_KEY_PREFIX}:private:*"
+        return deleted
+    pattern = f"{_private_scope_prefix(u_str, c_str)}:*"
     try:
-        # Scan approach avoids blocking KEYS command
-        deleted = 0
         for key in r.scan_iter(match=pattern, count=100):
-            # We can't decode case_id from hashed key, so we store a secondary
-            # index set per case. Using a case-scoped set for fast invalidation:
-            # see set_private_cache_with_index for the full approach.
             r.delete(key)
             deleted += 1
         return deleted
     except Exception as exc:
         logger.warning("Redis invalidation failed: %s", exc)
-        return 0
+        return deleted
 
 
 def cache_stats() -> dict:
     """Returns cache telemetry for health checks."""
+    with _mem_lock:
+        mem_entries = len(_mem_private_cache)
     r = get_redis()
     if r is None:
-        return {"enabled": False, "backend": "none"}
+        return {"enabled": CACHE_ENABLED, "backend": "memory", "mem_entries": mem_entries}
     try:
         info = r.info("stats")
         return {
-            "enabled": True,
-            "backend": "redis",
+            "enabled": CACHE_ENABLED,
+            "backend": "redis+memory",
+            "mem_entries": mem_entries,
             "keyspace_hits": info.get("keyspace_hits", 0),
             "keyspace_misses": info.get("keyspace_misses", 0),
             "ttl_public_seconds": PUBLIC_CACHE_TTL_SECONDS,
             "ttl_private_seconds": PRIVATE_CACHE_TTL_SECONDS,
         }
     except Exception as exc:
-        return {"enabled": True, "backend": "redis", "error": str(exc)[:80]}
+        return {"enabled": CACHE_ENABLED, "backend": "memory", "mem_entries": mem_entries, "redis_error": str(exc)[:80]}

@@ -24,11 +24,34 @@ create table if not exists public.documents (
   id uuid primary key default gen_random_uuid(), user_id uuid not null references public.lexai_users(id) on delete cascade,
   case_id uuid not null references public.cases(id) on delete cascade, filename text not null, original_filename text,
   storage_path text not null, document_type text default 'OTHER', mime_type text, file_size bigint, file_hash text,
-  page_count integer default 0, extraction_method text, ocr_pages integer default 0, ocr_quality double precision,
-  processing_status text default 'pending', created_at timestamptz default now(), updated_at timestamptz default now()
+  page_count integer default 0, chunk_count integer default 0, extraction_method text, ocr_pages integer default 0, ocr_quality double precision,
+  processing_status text default 'pending', index_version text, processing_started_at timestamptz, processed_at timestamptz, processing_error text,
+  created_at timestamptz default now(), updated_at timestamptz default now()
 );
+alter table public.documents add column if not exists chunk_count integer default 0;
+alter table public.documents add column if not exists index_version text;
+alter table public.documents add column if not exists processing_started_at timestamptz;
+alter table public.documents add column if not exists processed_at timestamptz;
+alter table public.documents add column if not exists processing_error text;
 create index if not exists idx_documents_case on public.documents(case_id);
 create index if not exists idx_documents_user on public.documents(user_id);
+create index if not exists idx_documents_case_hash on public.documents(case_id, file_hash);
+
+create table if not exists public.document_pages (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references public.lexai_users(id) on delete cascade,
+  case_id uuid not null references public.cases(id) on delete cascade,
+  document_id uuid not null references public.documents(id) on delete cascade,
+  page_number integer not null,
+  text text not null default '',
+  extraction_method text default 'native',
+  quality_ok boolean default true,
+  created_at timestamptz default now(),
+  unique(document_id, page_number)
+);
+create index if not exists idx_document_pages_doc on public.document_pages(document_id);
+create index if not exists idx_document_pages_case on public.document_pages(case_id);
+alter table public.document_pages enable row level security;
 
 create table if not exists public.document_chunks (
   id uuid primary key default gen_random_uuid(), user_id uuid not null references public.lexai_users(id) on delete cascade,

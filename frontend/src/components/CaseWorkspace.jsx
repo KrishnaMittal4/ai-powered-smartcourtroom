@@ -163,6 +163,8 @@ export default function CaseWorkspace({
   const [msg, setMsg] = useState('')
   const [q, setQ] = useState(initialQuestion || '')
   const [mode, setMode] = useState('case')
+  const [analysisMode, setAnalysisMode] = useState('fast') // 'fast' | 'deep'
+  const [streamingAsk, setStreamingAsk] = useState(false)
   const [out, setOut] = useState(null)
   const [notes, setNotes] = useState([])
   const [side, setSide] = useState('defence')
@@ -183,6 +185,7 @@ export default function CaseWorkspace({
   const [analysisProgress, setAnalysisProgress] = useState(null) // { stage, stage_label, progress_pct, status }
 
   const input = useRef()
+  const askAbortRef = useRef(null)
 
   const req = async (u, o) => {
     const ctrl = new AbortController()
@@ -244,8 +247,114 @@ export default function CaseWorkspace({
   useEffect(() => {
     return () => {
       if (viewerUrl) URL.revokeObjectURL(viewerUrl)
+      askAbortRef.current?.abort()
     }
   }, [viewerUrl])
+
+  // Smart polling for background document processing (only runs while any doc is still indexing)
+  useEffect(() => {
+    if (!activeCase?.id) return
+    const pendingStatuses = new Set(['uploaded', 'queued', 'extracting', 'chunking', 'embedding', 'indexing'])
+    const hasPending = docs.some((d) => pendingStatuses.has((d.processing_status || '').toLowerCase()))
+    if (!hasPending) return
+    const tid = setInterval(async () => {
+      try {
+        const d = await req(`/cases/${activeCase.id}/documents`)
+        setDocs(d.documents || [])
+      } catch {}
+    }, 2000)
+    return () => clearInterval(tid)
+  }, [activeCase?.id, docs])
+
+  const askCaseStream = async () => {
+    const question = q.trim()
+    if (question.length < 3) return
+    askAbortRef.current?.abort()
+    const ctrl = new AbortController()
+    askAbortRef.current = ctrl
+    setBusy(true)
+    setStreamingAsk(true)
+    setMsg('')
+    setOut({ answer: '', sources: [], verification: null, mode, analysis_mode: analysisMode, timings: null })
+
+    try {
+      const r = await apiFetch(`${A}/cases/${activeCase.id}/query/stream`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          question,
+          mode,
+          top_k: analysisMode === 'deep' ? 6 : 4,
+          verify: true,
+          analysis_mode: analysisMode,
+        }),
+        signal: ctrl.signal,
+      })
+      if (!r.ok || !r.body) {
+        // Fallback to non-streaming endpoint
+        const fallback = await post(`/cases/${activeCase.id}/query`, {
+          question,
+          mode,
+          top_k: analysisMode === 'deep' ? 6 : 4,
+          verify: true,
+          analysis_mode: analysisMode,
+        })
+        setOut(fallback)
+        return
+      }
+
+      const reader = r.body.getReader()
+      const decoder = new TextDecoder()
+      let buffer = ''
+      let currentEvent = 'message'
+
+      while (true) {
+        const { value, done } = await reader.read()
+        if (done) break
+        buffer += decoder.decode(value, { stream: true })
+        const lines = buffer.split('\n')
+        buffer = lines.pop() || ''
+        for (const rawLine of lines) {
+          const line = rawLine.trimEnd()
+          if (line.startsWith('event:')) {
+            currentEvent = line.slice(6).trim()
+          } else if (line.startsWith('data:')) {
+            const rawJson = line.slice(5).trim()
+            if (!rawJson) continue
+            try {
+              const payload = JSON.parse(rawJson)
+              if (currentEvent === 'sources') {
+                setOut((prev) => ({ ...(prev || {}), sources: payload.sources || [], analysis_mode: payload.analysis_mode }))
+              } else if (currentEvent === 'token') {
+                setOut((prev) => ({ ...(prev || {}), answer: (prev?.answer || '') + (payload.token || '') }))
+              } else if (currentEvent === 'verification') {
+                setOut((prev) => ({ ...(prev || {}), verification: payload.verification }))
+              } else if (currentEvent === 'done') {
+                setOut((prev) => ({
+                  ...(prev || {}),
+                  answer: payload.answer ?? prev?.answer ?? '',
+                  timings: payload.timings || prev?.timings,
+                  analysis_mode: payload.analysis_mode || prev?.analysis_mode,
+                }))
+              } else if (currentEvent === 'error') {
+                throw Error(payload.error || 'Streaming query failed.')
+              }
+            } catch (parseErr) {
+              if (currentEvent === 'error') throw parseErr
+            }
+          }
+        }
+      }
+    } catch (e) {
+      if (e?.name !== 'AbortError') {
+        setMsg(friendly(e))
+        setToast({ type: 'error', text: friendly(e) })
+      }
+    } finally {
+      setBusy(false)
+      setStreamingAsk(false)
+    }
+  }
 
   const post = async (u, body) =>
     req(u, {
@@ -838,15 +947,40 @@ export default function CaseWorkspace({
                 </div>
               ) : (
                 <div className="document-grid">
-                  {docs.map((d) => (
+                  {docs.map((d) => {
+                    const st = (d.processing_status || 'ready').toLowerCase()
+                    const isReady = st === 'ready'
+                    const isFailed = st === 'failed'
+                    const statusText = isReady
+                      ? `✓ Ready (${d.page_count || '?'}p · ${d.chunk_count || '?'} passages)`
+                      : isFailed
+                      ? `✕ Failed: ${d.processing_error || 'Processing error'}`
+                      : `⏳ ${d.stage_label || 'Processing…'}${d.progress_pct != null ? ` (${d.progress_pct}%)` : ''}`
+                    return (
                     <article className="document-card" key={d.id}>
                       <div className="doc-icon">PDF</div>
                       <div className="doc-body">
                         <h4>{d.name}</h4>
                         <p>{(d.size_bytes / 1048576).toFixed(2)} MB · Private case source</p>
-                        <span className="status-pill indexed">✓ Indexed on demand</span>
+                        <span className={`status-pill ${isReady ? 'indexed' : isFailed ? 'failed' : 'processing'}`}>
+                          {statusText}
+                        </span>
                       </div>
                       <div className="doc-actions">
+                        {isFailed && (
+                          <button
+                            className="btn-quiet"
+                            onClick={() =>
+                              run(async () => {
+                                await post(`/cases/${activeCase.id}/documents/${d.id}/retry`)
+                                await load()
+                                setToast({ type: 'info', text: `Retrying processing for ${d.name}…` })
+                              })
+                            }
+                          >
+                            ↻ Retry
+                          </button>
+                        )}
                         <button className="btn-quiet" onClick={() => openPdf(d)}>
                           View
                         </button>
@@ -864,7 +998,8 @@ export default function CaseWorkspace({
                         </button>
                       </div>
                     </article>
-                  ))}
+                    )
+                  })}
                 </div>
               )}
             </div>
@@ -874,19 +1009,37 @@ export default function CaseWorkspace({
           {tab === 'ask' && (
             <div className="case-panel-v3">
               <SectionTitle eyebrow="GROUNDED RESEARCH" title="Ask LEXAI" />
-              <div className="scope-switch">
-                {(globalCorpusAvailable
-                  ? [
-                      ['case', 'Case Documents'],
-                      ['global', 'Judgments'],
-                      ['both', 'Both'],
-                    ]
-                  : [['case', 'Case Documents']]
-                ).map(([v, l]) => (
-                  <button key={v} className={mode === v ? 'active' : ''} onClick={() => setMode(v)}>
-                    {l}
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px' }}>
+                <div className="scope-switch" style={{ marginBottom: 0 }}>
+                  {(globalCorpusAvailable
+                    ? [
+                        ['case', 'Case Documents'],
+                        ['global', 'Judgments'],
+                        ['both', 'Both'],
+                      ]
+                    : [['case', 'Case Documents']]
+                  ).map(([v, l]) => (
+                    <button key={v} className={mode === v ? 'active' : ''} onClick={() => setMode(v)}>
+                      {l}
+                    </button>
+                  ))}
+                </div>
+                <div className="scope-switch" style={{ marginBottom: 0 }} title="Fast Mode optimizes for low latency; Deep Analysis runs broader retrieval & full citation cross-checking.">
+                  <button
+                    type="button"
+                    className={analysisMode === 'fast' ? 'active' : ''}
+                    onClick={() => setAnalysisMode('fast')}
+                  >
+                    ⚡ Fast Mode
                   </button>
-                ))}
+                  <button
+                    type="button"
+                    className={analysisMode === 'deep' ? 'active' : ''}
+                    onClick={() => setAnalysisMode('deep')}
+                  >
+                    🔬 Deep Analysis
+                  </button>
+                </div>
               </div>
               <div className="case-ask-box">
                 <textarea
@@ -897,27 +1050,19 @@ export default function CaseWorkspace({
                 <button
                   className="btn-primary"
                   disabled={q.trim().length < 3 || busy}
-                  onClick={() =>
-                    run(async () =>
-                      setOut(
-                        await post(`/cases/${activeCase.id}/query`, {
-                          question: q.trim(),
-                          mode,
-                          top_k: 4,
-                          verify: true,
-                        })
-                      )
-                    )
-                  }
+                  onClick={askCaseStream}
                 >
-                  {busy ? 'Researching…' : 'Ask with Hybrid RAG →'}
+                  {streamingAsk ? 'Streaming…' : busy ? 'Researching…' : analysisMode === 'deep' ? 'Run Deep Analysis →' : 'Ask Fast →'}
                 </button>
               </div>
               {out && (
                 <div className="grounded-result page-enter">
                   <div className="result-head">
                     <div>
-                      <span className="eyebrow">LEXAI ANALYSIS</span>
+                      <span className="eyebrow">
+                        LEXAI ANALYSIS · {out.analysis_mode === 'deep' ? 'DEEP LEGAL ANALYSIS' : 'FAST MODE'}
+                        {out.timings?.cache_hit ? ' · ⚡ CACHED' : out.timings?.total_ms ? ` · ⏱ ${(out.timings.total_ms / 1000).toFixed(2)}s` : ''}
+                      </span>
                       <h3>Grounded answer</h3>
                     </div>
                     <button
