@@ -453,6 +453,16 @@ flowchart TD
 ### Tenant-Isolated Query Caching
 - Private query results are cached with keys derived from `(user_id, case_id, normalized_question, index_version, analysis_mode, mode)` in Redis (when `REDIS_ENABLED=true`) with an in-memory bounded LRU fallback (`RAG_MEM_CACHE_MAX=256`), and automatically invalidated when documents are added or deleted in that case.
 
+## Canonical Case Intelligence Extensions (5-Phase Architecture)
+
+All derived Case Intelligence views share **one canonical Case Intelligence analysis** persisted in Supabase (`case_runtime_cache`) / SQLite, with **zero duplicate LLM calls** when switching tabs:
+
+- **Source Traceability (`provenance.py`, `SourceEvidencePanel.jsx`):** Every claim, fact, evidence item, timeline event, contradiction, graph node, gap, and statutory mapping preserves genuine `document_id`, `document_name`, `page_number`, `passage`, and `confidence` without fabricating coordinates, and opens the PDF at the exact page (`#page=N`).
+- **Evidence Gap Analyzer (`evidence_gaps.py`, `EvidenceGapsView.jsx`):** Deterministically audits claims, witness corroboration, referenced materials (Annexures, CCTV, Medical Reports, Bank Statements, Notices, FIRs), timeline gaps, and conflicts using responsible legal-AI wording.
+- **Evidence Matrix (`evidence_matrix.py`, `EvidenceMatrixView.jsx`):** Tabular counterpart to the Evidence Graph with search, sorting, quick filters, and Graph ↔ Matrix ↔ Source navigation.
+- **Verified Statutory Transition Engine (`bns_lens.py`, `CaseTransitionsView.jsx`):** Supports IPC↔BNS, CrPC↔BNSS, and IEA↔BSA with explicit relationship types (`MODIFIED`, `REQUIRES_REVIEW`, `NO_DIRECT_EQUIVALENT`), July 1, 2024 mixed-transition temporal analysis, automatic case-document statute extraction, and strict `NO_VERIFIED_MAPPING_FOUND` handling (never substituting unrelated provisions).
+- **Case Intelligence Versioning & Change Tracker (`intelligence_versioning.py`, `IntelligenceChangesView.jsx`):** Persists version snapshots and computes stable-fingerprint Before ↔ After diffs (strengthened claims, resolved gaps, new contradictions, new evidence/events).
+
 ---
 
 ## ⚖️ Copyright & License

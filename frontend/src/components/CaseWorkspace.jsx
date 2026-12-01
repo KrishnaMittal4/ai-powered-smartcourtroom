@@ -5,6 +5,11 @@ import Evidence from './Evidence.jsx'
 import EvidenceGraph from './EvidenceGraph.jsx'
 import CaseTimeline from './CaseTimeline.jsx'
 import ContradictionsView from './ContradictionsView.jsx'
+import SourceEvidencePanel from './SourceEvidencePanel.jsx'
+import EvidenceGapsView from './EvidenceGapsView.jsx'
+import EvidenceMatrixView from './EvidenceMatrixView.jsx'
+import CaseTransitionsView from './CaseTransitionsView.jsx'
+import IntelligenceChangesView from './IntelligenceChangesView.jsx'
 
 const A = import.meta.env.VITE_API_BASE || import.meta.env.VITE_API_URL || 'http://localhost:8080'
 
@@ -13,9 +18,13 @@ const NAV = [
   ['documents', 'Documents', '▤'],
   ['ask', 'Ask LEXAI', '✦'],
   ['evidence_graph', 'Evidence Graph', '🕸️'],
+  ['evidence_matrix', 'Evidence Matrix', '⊞'],
+  ['evidence_gaps', 'Evidence Gaps', '⊘'],
   ['timeline', 'Timeline', '◷'],
   ['evidence', 'Evidence Board', '◇'],
   ['contradictions', 'Contradictions', '⚠'],
+  ['transitions', 'BNS ↔ IPC', '⚖'],
+  ['changes', 'Changes', '⟳'],
   ['issues', 'Issue Map', '⌘'],
   ['arguments', 'Arguments', '⚖'],
   ['research', 'Research Notes', '♡'],
@@ -26,7 +35,7 @@ const NAV = [
 
 const GROUPS = [
   ['CASE', ['overview', 'documents', 'ask']],
-  ['INTELLIGENCE', ['evidence_graph', 'timeline', 'evidence', 'contradictions', 'issues']],
+  ['INTELLIGENCE', ['evidence_graph', 'evidence_matrix', 'evidence_gaps', 'timeline', 'evidence', 'contradictions', 'transitions', 'changes', 'issues']],
   ['ADVOCACY', ['arguments', 'moot']],
   ['WORK PRODUCT', ['research', 'brief']],
   ['', ['settings']],
@@ -177,6 +186,8 @@ export default function CaseWorkspace({
   const [toast, setToast] = useState(null)
   const [viewer, setViewer] = useState(null)
   const [viewerUrl, setViewerUrl] = useState(null)
+  const [viewerPage, setViewerPage] = useState(1)
+  const [activeSource, setActiveSource] = useState(null)
   const [deleteConfirm, setDeleteConfirm] = useState(false)
   const [deleteText, setDeleteText] = useState('')
   const [evidenceFilter, setEvidenceFilter] = useState('all')
@@ -534,20 +545,27 @@ export default function CaseWorkspace({
       })
     })
 
-  const openPdf = async (d) => {
+  const openPdf = async (d, page = 1) => {
     try {
-      setToast({ type: 'info', text: `Opening ${d.name}…` })
+      const targetPage = Math.max(1, Number(page) || 1)
+      setToast({ type: 'info', text: `Opening ${d.name}${targetPage > 1 ? ` (Page ${targetPage})` : ''}…` })
       const r = await apiFetch(`${A}/cases/${activeCase.id}/documents/${d.id}/file`)
       if (!r.ok) throw Error('Could not open this PDF.')
       const blob = await r.blob()
       if (viewerUrl) URL.revokeObjectURL(viewerUrl)
       const url = URL.createObjectURL(blob)
       setViewer(d)
+      setViewerPage(targetPage)
       setViewerUrl(url)
       setToast(null)
     } catch (e) {
       setToast({ type: 'error', text: friendly(e) })
     }
+  }
+
+  const openSourceFinding = (sourceObj) => {
+    if (!sourceObj) return
+    setActiveSource(sourceObj)
   }
 
   const upload = async (e) => {
@@ -1206,10 +1224,86 @@ export default function CaseWorkspace({
                 analyzing={busy && Boolean(analysisProgress)}
                 analysisProgress={analysisProgress}
                 onAnalyze={analyzeCase}
-                onOpenDocument={(docName) => {
+                onOpenDocument={(docName, page, node) => {
+                  if (node) {
+                    openSourceFinding({
+                      document_name: docName || node.source_document,
+                      page_number: page || node.page,
+                      passage: node.passage,
+                      confidence: node.confidence,
+                      linked_finding: node.label,
+                    })
+                    return
+                  }
                   const d = docs.find((doc) => doc.name === docName)
-                  if (d) openPdf(d)
+                  if (d) openPdf(d, page || 1)
                 }}
+              />
+            </div>
+          )}
+
+          {/* EVIDENCE MATRIX (PHASE 3) */}
+          {tab === 'evidence_matrix' && (
+            <div className="case-panel-v3">
+              <SectionTitle eyebrow="CASE INTELLIGENCE" title="Structured Evidence Matrix" />
+              <EvidenceMatrixView
+                caseId={activeCase.id}
+                intelStatus={intelStatus}
+                intelUpdated={intelUpdated}
+                intelError={intelError}
+                analyzing={busy && Boolean(analysisProgress)}
+                analysisProgress={analysisProgress}
+                onAnalyze={analyzeCase}
+                onViewSource={openSourceFinding}
+                onJumpToTab={(t) => setTab(t)}
+              />
+            </div>
+          )}
+
+          {/* EVIDENCE GAPS (PHASE 2) */}
+          {tab === 'evidence_gaps' && (
+            <div className="case-panel-v3">
+              <SectionTitle eyebrow="CASE INTELLIGENCE" title="Evidence Gap Analyzer" />
+              <EvidenceGapsView
+                caseId={activeCase.id}
+                intelStatus={intelStatus}
+                intelUpdated={intelUpdated}
+                intelError={intelError}
+                analyzing={busy && Boolean(analysisProgress)}
+                analysisProgress={analysisProgress}
+                onAnalyze={analyzeCase}
+                onViewSource={openSourceFinding}
+                onJumpToTab={(t) => setTab(t)}
+              />
+            </div>
+          )}
+
+          {/* STATUTORY TRANSITIONS (PHASE 4) */}
+          {tab === 'transitions' && (
+            <div className="case-panel-v3">
+              <SectionTitle eyebrow="INDIAN LAW TRANSITION ENGINE" title="IPC / CrPC / IEA ↔ BNS / BNSS / BSA" />
+              <CaseTransitionsView
+                caseId={activeCase.id}
+                intelStatus={intelStatus}
+                intelUpdated={intelUpdated}
+                intelError={intelError}
+                analyzing={busy && Boolean(analysisProgress)}
+                analysisProgress={analysisProgress}
+                onAnalyze={analyzeCase}
+                onViewSource={openSourceFinding}
+              />
+            </div>
+          )}
+
+          {/* INTELLIGENCE CHANGE TRACKER (PHASE 5) */}
+          {tab === 'changes' && (
+            <div className="case-panel-v3">
+              <SectionTitle eyebrow="VERSION HISTORY" title="Case Intelligence Change Tracker" />
+              <IntelligenceChangesView
+                caseId={activeCase.id}
+                intelUpdated={intelUpdated}
+                analyzing={busy && Boolean(analysisProgress)}
+                onViewSource={openSourceFinding}
               />
             </div>
           )}
@@ -1604,12 +1698,20 @@ export default function CaseWorkspace({
         </main>
       </div>
 
+      {/* Reusable Source Traceability Panel */}
+      <SourceEvidencePanel
+        source={activeSource}
+        docs={docs}
+        onClose={() => setActiveSource(null)}
+        onOpenPdf={(d, page) => openPdf(d, page)}
+      />
+
       {/* PDF Source Viewer Drawer */}
       {viewer && viewerUrl && (
         <div className="pdf-drawer">
           <div className="pdf-drawer-head">
             <div>
-              <span className="eyebrow">SOURCE DOCUMENT</span>
+              <span className="eyebrow">SOURCE DOCUMENT{viewerPage > 1 ? ` · PAGE ${viewerPage}` : ''}</span>
               <h3>{viewer.name}</h3>
             </div>
             <button
@@ -1623,7 +1725,7 @@ export default function CaseWorkspace({
               ×
             </button>
           </div>
-          <iframe title={viewer.name} src={viewerUrl} />
+          <iframe title={viewer.name} src={`${viewerUrl}#page=${viewerPage}`} />
         </div>
       )}
 

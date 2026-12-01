@@ -453,6 +453,31 @@ def case_evidence_graph_get(case_id: str, user: dict = Depends(current_user)):
     from case_engine import get_or_build_evidence_graph
     return get_or_build_evidence_graph(user["id"], case_id, client=state.get("groq_client"))
 
+
+@app.get("/cases/{case_id}/evidence-gaps")
+def case_evidence_gaps_get(case_id: str, user: dict = Depends(current_user)):
+    from case_engine import get_or_build_evidence_gaps
+    return get_or_build_evidence_gaps(user["id"], case_id)
+
+
+@app.get("/cases/{case_id}/evidence-matrix")
+def case_evidence_matrix_get(case_id: str, user: dict = Depends(current_user)):
+    from case_engine import get_or_build_evidence_matrix
+    return get_or_build_evidence_matrix(user["id"], case_id)
+
+
+@app.get("/cases/{case_id}/transitions")
+def case_transitions_get(case_id: str, user: dict = Depends(current_user)):
+    from case_engine import get_or_build_transitions
+    return get_or_build_transitions(user["id"], case_id)
+
+
+@app.get("/cases/{case_id}/intelligence/versions")
+@app.get("/cases/{case_id}/intelligence/changes")
+def case_intelligence_versions_get(case_id: str, user: dict = Depends(current_user)):
+    from intelligence_versioning import get_intelligence_versions
+    return get_intelligence_versions(user["id"], case_id)
+
 # ── Feature 4: Automatic Case Timeline ───────────────────────────────────────
 @app.get("/cases/{case_id}/timeline")
 def case_timeline_get(case_id: str, user: dict = Depends(current_user)):

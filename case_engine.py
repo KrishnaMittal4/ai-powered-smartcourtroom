@@ -386,6 +386,13 @@ def analyze_once(user_id, case_id, client, embed, reranker, progress=None):
 
     fp = _fingerprint(user_id, case_id)
     now = int(time.time())
+    docs = list_documents(user_id, case_id)
+    try:
+        from bns_lens import extract_and_map_case_statutes
+        data['statutory_transitions'] = extract_and_map_case_statutes(data, docs)
+    except Exception:
+        data['statutory_transitions'] = {'mappings': [], 'temporal_context': {}, 'detected_count': 0}
+
     data['_analysis_status'] = completeness['status']
     data['_analysis_version'] = ANALYSIS_VERSION
     data['_document_fingerprint'] = fp
@@ -425,13 +432,23 @@ def analyze_once(user_id, case_id, client, embed, reranker, progress=None):
             db.execute('INSERT OR REPLACE INTO case_intelligence_cache(case_id,user_id,document_fingerprint,payload,updated_at) VALUES(?,?,?,?,?)', (case_id, user_id, fp, json.dumps(data, ensure_ascii=False), now))
             db.commit()
 
+    # Record persistent version + structural diff
+    version_meta = {}
+    try:
+        from evidence_gaps import analyze_evidence_gaps
+        from intelligence_versioning import record_intelligence_version
+        curr_gaps = analyze_evidence_gaps(data, docs)
+        version_meta = record_intelligence_version(user_id, case_id, fp, data, curr_gaps=curr_gaps)
+    except Exception as ver_exc:
+        logger.warning("Intelligence version recording skipped: %s", ver_exc)
+
     save_ms = round((time.perf_counter() - t_save) * 1000, 1)
     timings['supabase_save_ms'] = save_ms
     timings['total_ms'] = round((time.perf_counter() - t_total) * 1000, 1)
     logger.info("supabase_saved", extra={"event_type": "supabase_saved", "case_id": str(case_id), "elapsed_ms": save_ms})
 
     step('completed', 'Case Intelligence completed')
-    return {'status': 'ready', 'stale': False, 'partial': bool(warnings), 'warnings': warnings, 'updated_at': now, 'intelligence': data, 'timings': timings}
+    return {'status': 'ready', 'stale': False, 'partial': bool(warnings), 'warnings': warnings, 'updated_at': now, 'intelligence': data, 'timings': timings, 'version': version_meta}
 
 
 def section(user_id,case_id,kind):
@@ -556,6 +573,89 @@ def get_or_build_contradictions(user_id: int, case_id: str, client=None):
             "possible": 0,
             "message": "Run Case Intelligence analysis to detect cross-document contradictions.",
         },
+        "intelligence_status": intel_res.get("status", "missing"),
+        "stale": True,
+    }
+
+
+def get_or_build_evidence_gaps(user_id: int, case_id: str):
+    """Derive Evidence Gaps deterministically from canonical Case Intelligence (zero LLM calls)."""
+    assert_case(user_id, case_id)
+    intel_res = get_intelligence(user_id, case_id)
+    intel = intel_res.get("intelligence")
+    if intel:
+        from evidence_gaps import analyze_evidence_gaps
+        docs = list_documents(user_id, case_id)
+        gaps = analyze_evidence_gaps(intel, docs)
+        return {
+            **gaps,
+            "intelligence_status": intel_res.get("status", "ready"),
+            "stale": bool(intel_res.get("stale")),
+        }
+    return {
+        "gaps": [],
+        "summary": {"total": 0, "high": 0, "medium": 0, "low": 0},
+        "intelligence_status": intel_res.get("status", "missing"),
+        "stale": True,
+    }
+
+
+def get_or_build_evidence_matrix(user_id: int, case_id: str):
+    """Derive Evidence Matrix deterministically from canonical Case Intelligence (zero LLM calls)."""
+    assert_case(user_id, case_id)
+    intel_res = get_intelligence(user_id, case_id)
+    intel = intel_res.get("intelligence")
+    if intel:
+        from evidence_matrix import build_evidence_matrix
+        docs = list_documents(user_id, case_id)
+        gaps_res = get_or_build_evidence_gaps(user_id, case_id)
+        tl_res = get_or_build_timeline(user_id, case_id)
+        graph_res = get_or_build_evidence_graph(user_id, case_id)
+        matrix = build_evidence_matrix(intel, gaps_res, tl_res, graph_res, docs)
+        return {
+            **matrix,
+            "intelligence_status": intel_res.get("status", "ready"),
+            "stale": bool(intel_res.get("stale")),
+        }
+    return {
+        "rows": [],
+        "summary": {
+            "total_claims": 0,
+            "contradicted": 0,
+            "unsupported": 0,
+            "single_source": 0,
+            "high_confidence": 0,
+            "low_confidence": 0,
+        },
+        "intelligence_status": intel_res.get("status", "missing"),
+        "stale": True,
+    }
+
+
+def get_or_build_transitions(user_id: int, case_id: str):
+    """Derive statutory transitions (IPC/CrPC/IEA -> BNS/BNSS/BSA) from canonical Case Intelligence."""
+    assert_case(user_id, case_id)
+    intel_res = get_intelligence(user_id, case_id)
+    intel = intel_res.get("intelligence")
+    if intel:
+        if intel.get("statutory_transitions"):
+            return {
+                **intel["statutory_transitions"],
+                "intelligence_status": intel_res.get("status", "ready"),
+                "stale": bool(intel_res.get("stale")),
+            }
+        from bns_lens import extract_and_map_case_statutes
+        docs = list_documents(user_id, case_id)
+        tr = extract_and_map_case_statutes(intel, docs)
+        return {
+            **tr,
+            "intelligence_status": intel_res.get("status", "ready"),
+            "stale": bool(intel_res.get("stale")),
+        }
+    return {
+        "mappings": [],
+        "temporal_context": {"status": "UNKNOWN_TEMPORAL_CONTEXT", "label": "Not Analyzed"},
+        "detected_count": 0,
         "intelligence_status": intel_res.get("status", "missing"),
         "stale": True,
     }

@@ -417,7 +417,7 @@ export default function EvidenceGraph({
               {onOpenDocument && (
                 <button
                   className="view-doc-btn"
-                  onClick={() => onOpenDocument(selectedNode.source_document)}
+                  onClick={() => onOpenDocument(selectedNode.source_document, selectedNode.page, selectedNode)}
                 >
                   View Source Document →
                 </button>

@@ -45,7 +45,8 @@ NODE_TYPES = {
 
 RELATIONSHIP_TYPES = {
     "SUPPORTS", "CONTRADICTS", "CITES", "REBUTS", "DISTINGUISHES",
-    "OVERRULES", "DEPENDS_ON", "ASSERTED_BY", "SUPPORTED_BY", "RELATED_TO"
+    "OVERRULES", "DEPENDS_ON", "ASSERTED_BY", "SUPPORTED_BY", "RELATED_TO",
+    "APPLIES_PROVISION", "TRANSITION_RELATION",
 }
 
 
@@ -458,6 +459,21 @@ def build_evidence_graph_from_intelligence(intelligence: Dict[str, Any]) -> Dict
             tid = add_node(lbl, "date_event", ev.get("source_file"), ev.get("page"), ev.get("event") or "", 0.87)
             if tid and primary_issue:
                 add_edge(tid, primary_issue, "RELATED_TO", "Chronological milestone", 0.8)
+
+    # 9. Statutory Transitions (IPC/CrPC/IEA -> BNS/BNSS/BSA)
+    for tr in (intelligence.get("statutory_transitions") or {}).get("mappings") or []:
+        if not isinstance(tr, dict):
+            continue
+        prov_list = tr.get("provenance") or []
+        p0 = prov_list[0] if prov_list else {}
+        legacy_lbl = f"{tr['legacy_law']} §{tr['legacy_section']}" if tr.get("legacy_law") else None
+        new_lbl = f"{tr['new_law']} §{tr['new_section']}" if tr.get("new_law") else None
+        old_id = add_node(legacy_lbl, "statute", p0.get("document_name"), p0.get("page_number"), tr.get("title") or "", 0.92) if legacy_lbl else None
+        new_id = add_node(new_lbl, "statute", p0.get("document_name"), p0.get("page_number"), tr.get("change_summary") or "", 0.92) if new_lbl else None
+        if old_id and primary_issue:
+            add_edge(primary_issue, old_id, "APPLIES_PROVISION", f"Applies {legacy_lbl}", 0.88)
+        if old_id and new_id:
+            add_edge(old_id, new_id, "TRANSITION_RELATION", f"{tr.get('relationship_type', 'MODIFIED')}: {tr.get('change_summary', '')[:120]}", 0.9)
 
     # Validate edge integrity: never allow edges pointing to nonexistent nodes
     valid_ids = {n["id"] for n in nodes}

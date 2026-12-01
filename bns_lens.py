@@ -1,4 +1,4 @@
-﻿"""BNS ↔ IPC, BNSS ↔ CrPC, and BSA ↔ IEA Transition Lens.
+"""BNS ↔ IPC, BNSS ↔ CrPC, and BSA ↔ IEA Transition Lens.
 
 Provides instantaneous cross-reference mapping and deep comparative analysis
 between pre-2024 Indian criminal statutes and the new criminal laws effective July 1, 2024:
@@ -240,17 +240,225 @@ Return ONLY a valid JSON object matching this schema:
         print(f"[bns_lens] LLM error: {exc}")
 
     quick = quick_search_transition(query)
-    match = quick[0] if quick else TRANSITION_MAP[0]
+    if not quick:
+        return {
+            "status": "no_verified_mapping",
+            "verification_status": "NO_VERIFIED_MAPPING_FOUND",
+            "requires_legal_review": True,
+            "provider": "local_database",
+            "query": query,
+            "old_provision": None,
+            "new_provision": None,
+            "relationship_type": "NO_DIRECT_EQUIVALENT",
+            "bailable_status": "Requires Legal Review",
+            "cognizable_status": "Requires Legal Review",
+            "punishment_comparison": "No verified mapping was found for this query in the authoritative transition dataset.",
+            "key_substantive_changes": [
+                "Query could not be matched to a verified IPC/BNS, CrPC/BNSS, or IEA/BSA provision.",
+                "Do not rely on unverified substitutions; consult the official Bare Act or legal counsel.",
+            ],
+            "procedural_impact": "Requires manual statutory verification before filing or relying on this provision.",
+            "transitional_application": "Verify offence date and procedural dates against July 1, 2024 commencement rules.",
+            "source": "Authoritative Transition Dataset (No Match)",
+        }
+
+    match = quick[0]
     return {
         "status": "ok",
+        "verification_status": "VERIFIED",
+        "requires_legal_review": False,
         "provider": "local_database",
         "query": query,
         "old_provision": {"act": match["old_act"], "section": match["old_section"], "title": match["title"]},
         "new_provision": {"act": match["new_act"], "section": match["new_section"], "title": match["title"]},
-        "bailable_status": "Non-Bailable" if match.get("bailable") is False else "Bailable",
+        "relationship_type": match.get("relationship_type", "MODIFIED"),
+        "bailable_status": "Non-Bailable" if match.get("bailable") is False else ("Bailable" if match.get("bailable") is True else "Varies by Offence"),
         "cognizable_status": "Cognizable" if match.get("cognizable") is True else "Non-Cognizable",
         "punishment_comparison": "Statutory updates applied under the 2024 penal framework.",
         "key_substantive_changes": [match["key_changes"]],
         "procedural_impact": "Statutory compliance required under BNSS 2023 procedures.",
         "transitional_application": "Offences committed prior to 1 July 2024 continue under IPC/CrPC as per Article 20(1) of the Constitution."
+    }
+
+
+COMMENCEMENT_DATE = "2024-07-01"
+
+
+def analyze_temporal_context(
+    *,
+    offence_date: Optional[str] = None,
+    fir_date: Optional[str] = None,
+    chargesheet_date: Optional[str] = None,
+    hearing_date: Optional[str] = None,
+) -> Dict[str, Any]:
+    """Evaluate mixed-transition criminal code applicability around July 1, 2024."""
+    from case_timeline import normalize_date_info
+
+    parsed = {}
+    for label, raw in (
+        ("offence_date", offence_date),
+        ("fir_date", fir_date),
+        ("chargesheet_date", chargesheet_date),
+        ("hearing_date", hearing_date),
+    ):
+        if raw:
+            info = normalize_date_info(raw)
+            if info.get("date_normalized"):
+                parsed[label] = info["date_normalized"]
+
+    if not parsed:
+        return {
+            "status": "UNKNOWN_TEMPORAL_CONTEXT",
+            "label": "Dates Not Established",
+            "explanation": "No dated offence or procedural milestones were identified to determine pre/post July 1, 2024 code applicability.",
+            "dates": parsed,
+        }
+
+    before = [k for k, d in parsed.items() if d < COMMENCEMENT_DATE]
+    after = [k for k, d in parsed.items() if d >= COMMENCEMENT_DATE]
+
+    if before and after:
+        return {
+            "status": "MIXED_TRANSITION_CONTEXT",
+            "label": "MIXED TRANSITION CONTEXT",
+            "explanation": (
+                "The alleged conduct or earlier event predates the July 1, 2024 commencement of BNS/BNSS/BSA, "
+                "while subsequent procedural events occur on or after commencement. Transition applicability "
+                "(e.g., Section 531 BNSS savings & Article 20(1) protection) requires careful legal interpretation."
+            ),
+            "dates": parsed,
+        }
+    if before:
+        return {
+            "status": "PRE_COMMENCEMENT_LEGACY",
+            "label": "Pre-1 July 2024 (Legacy Codes)",
+            "explanation": "Identified dates precede July 1, 2024; IPC, CrPC, and IEA generally govern substantive liability subject to procedural transition rules.",
+            "dates": parsed,
+        }
+    return {
+        "status": "POST_COMMENCEMENT_NEW",
+        "label": "Post-1 July 2024 (BNS / BNSS / BSA)",
+        "explanation": "Identified dates fall on or after July 1, 2024; BNS, BNSS, and BSA apply.",
+        "dates": parsed,
+    }
+
+
+def _find_exact_section_mapping(act_hint: str, sec: str) -> Optional[Dict[str, Any]]:
+    sec_low = sec.strip().lower()
+    act_low = (act_hint or "").strip().lower()
+    for item in TRANSITION_MAP:
+        old_secs = [s.strip().lower() for s in re.split(r"[/,&]+|\band\b", item["old_section"])]
+        new_secs = [s.strip().lower() for s in re.split(r"[/,&]+|\band\b", item["new_section"])]
+        if (not act_low or act_low == item["old_act"].lower()) and (sec_low in old_secs or any(sec_low == re.sub(r"\(.*\)", "", s).strip() for s in old_secs)):
+            return item
+        if (not act_low or act_low == item["new_act"].lower()) and (sec_low in new_secs or any(sec_low == re.sub(r"\(.*\)", "", s).strip() for s in new_secs)):
+            return item
+    return None
+
+
+def extract_and_map_case_statutes(
+    intelligence: Dict[str, Any],
+    docs: Optional[List[Dict[str, Any]]] = None,
+) -> Dict[str, Any]:
+    """Deterministically detect IPC/CrPC/IEA/BNS/BNSS/BSA provisions in Case Intelligence."""
+    if not isinstance(intelligence, dict):
+        return {"mappings": [], "temporal_context": analyze_temporal_context(), "detected_count": 0}
+
+    from provenance import make_provenance, resolve_doc_id
+
+    offence_dt = fir_dt = cs_dt = hearing_dt = None
+    for ev in intelligence.get("timeline") or []:
+        if not isinstance(ev, dict):
+            continue
+        desc = str(ev.get("event") or "").lower()
+        dt = ev.get("date")
+        if not dt:
+            continue
+        if not offence_dt and any(k in desc for k in ("incident", "offence", "dishonour", "accident")):
+            offence_dt = dt
+        elif not fir_dt and "fir" in desc:
+            fir_dt = dt
+        elif not cs_dt and "chargesheet" in desc:
+            cs_dt = dt
+        elif not hearing_dt and "hearing" in desc:
+            hearing_dt = dt
+
+    temporal = analyze_temporal_context(
+        offence_date=offence_dt,
+        fir_date=fir_dt,
+        chargesheet_date=cs_dt,
+        hearing_date=hearing_dt,
+    )
+
+    sources_to_scan: List[tuple[str, Any, Any]] = []
+    for st in intelligence.get("statutes") or []:
+        if isinstance(st, dict):
+            sources_to_scan.append((f"{st.get('provision', '')} {st.get('context', '')}", st.get("source_file"), st.get("page")))
+        elif isinstance(st, str):
+            sources_to_scan.append((st, None, None))
+    for iss in intelligence.get("legal_issues") or []:
+        if isinstance(iss, dict):
+            sources_to_scan.append((f"{iss.get('issue', '')} {iss.get('basis', '')}", iss.get("source_file"), iss.get("page")))
+    if intelligence.get("summary"):
+        sources_to_scan.append((str(intelligence["summary"]), None, None))
+
+    sec_pattern = re.compile(
+        r"(?:Sections?|Sec\.?|S\.)?\s*(\d+[A-Za-z]?(?:\(\d+\))?(?:\s*,\s*\d+[A-Za-z]?)*(?:\s+(?:and|&)\s+\d+[A-Za-z]?)?)\s+(?:of\s+(?:the\s+)?)?(IPC|BNS|CrPC|BNSS|IEA|BSA)\b",
+        re.IGNORECASE,
+    )
+
+    mappings: List[Dict[str, Any]] = []
+    seen: set[tuple[str, str]] = set()
+
+    for text_blob, sf, pg in sources_to_scan:
+        for m in sec_pattern.finditer(text_blob):
+            raw_secs = m.group(1)
+            act = m.group(2).upper()
+            nums = re.findall(r"\d+[A-Za-z]?(?:\(\d+\))?", raw_secs)
+            for num in nums:
+                key = (act, num.upper())
+                if key in seen:
+                    continue
+                seen.add(key)
+                matched = _find_exact_section_mapping(act, num)
+                prov = make_provenance(
+                    document_id=resolve_doc_id(sf, docs),
+                    document_name=sf,
+                    page_number=pg,
+                    passage=m.group(0),
+                    confidence=0.92 if matched else 0.75,
+                )
+                if matched:
+                    mappings.append({
+                        "detected_provision": f"{act} §{num}",
+                        "legacy_law": matched["old_act"],
+                        "legacy_section": matched["old_section"],
+                        "new_law": matched["new_act"],
+                        "new_section": matched["new_section"],
+                        "relationship_type": matched.get("relationship_type", "MODIFIED"),
+                        "title": matched["title"],
+                        "change_summary": matched["key_changes"],
+                        "verification_status": "VERIFIED",
+                        "temporal_context": temporal["status"],
+                        "provenance": [prov] if prov.get("document_name") else [],
+                    })
+                else:
+                    mappings.append({
+                        "detected_provision": f"{act} §{num}",
+                        "legacy_law": act if act in {"IPC", "CRPC", "IEA"} else None,
+                        "legacy_section": num if act in {"IPC", "CRPC", "IEA"} else None,
+                        "new_law": act if act in {"BNS", "BNSS", "BSA"} else None,
+                        "new_section": num if act in {"BNS", "BNSS", "BSA"} else None,
+                        "relationship_type": "REQUIRES_REVIEW",
+                        "title": f"Detected {act} Section {num}",
+                        "change_summary": "No verified transition mapping in the curated dataset; consult the official Bare Act.",
+                        "verification_status": "REQUIRES_LEGAL_REVIEW",
+                        "temporal_context": temporal["status"],
+                        "provenance": [prov] if prov.get("document_name") else [],
+                    })
+
+    return {
+        "mappings": mappings,
+        "temporal_context": temporal,
+        "detected_count": len(mappings),
     }
