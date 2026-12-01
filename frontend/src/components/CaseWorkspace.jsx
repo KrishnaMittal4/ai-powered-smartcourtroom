@@ -173,6 +173,7 @@ export default function CaseWorkspace({
   const [intel, setIntel] = useState(null)
   const [intelStatus, setIntelStatus] = useState('missing')
   const [intelUpdated, setIntelUpdated] = useState(null)
+  const [intelError, setIntelError] = useState('')
   const [toast, setToast] = useState(null)
   const [viewer, setViewer] = useState(null)
   const [viewerUrl, setViewerUrl] = useState(null)
@@ -186,6 +187,9 @@ export default function CaseWorkspace({
 
   const input = useRef()
   const askAbortRef = useRef(null)
+  const pollAbortRef = useRef(null)
+  const activeJobIdRef = useRef(null)
+  const analysisRunningRef = useRef(false)
 
   const req = async (u, o) => {
     const ctrl = new AbortController()
@@ -231,23 +235,34 @@ export default function CaseWorkspace({
     setTab(initialTab || 'overview')
     if (initialQuestion) setQ(initialQuestion)
     setOut(null)
+    setIntelError('')
+    pollAbortRef.current?.abort()
+    activeJobIdRef.current = null
+    analysisRunningRef.current = false
+    let cancelled = false
     load()
       .then((res) => {
+        if (cancelled) return
         const docsCount = res?.documents?.length || 0
         const st = res?.intelStatus || 'missing'
-        if (docsCount > 0 && (st === 'missing' || st === 'stale')) {
+        if (docsCount > 0 && (st === 'missing' || st === 'stale') && !analysisRunningRef.current) {
           setTimeout(() => {
-            analyzeCase()
-          }, 500)
+            if (!cancelled && !analysisRunningRef.current) analyzeCase()
+          }, 400)
         }
       })
-      .catch((e) => setMsg(friendly(e)))
+      .catch((e) => !cancelled && setMsg(friendly(e)))
+    return () => {
+      cancelled = true
+      pollAbortRef.current?.abort()
+    }
   }, [activeCase?.id, initialTab])
 
   useEffect(() => {
     return () => {
       if (viewerUrl) URL.revokeObjectURL(viewerUrl)
       askAbortRef.current?.abort()
+      pollAbortRef.current?.abort()
     }
   }, [viewerUrl])
 
@@ -390,25 +405,71 @@ export default function CaseWorkspace({
 
   if (!activeCase) return null
 
-  const analyzeCase = () =>
-    run(async () => {
+  const analyzeCase = () => {
+    if (analysisRunningRef.current) return Promise.resolve()
+    analysisRunningRef.current = true
+    pollAbortRef.current?.abort()
+    const pollCtrl = new AbortController()
+    pollAbortRef.current = pollCtrl
+    const targetCaseId = activeCase.id
+
+    return run(async () => {
+      setIntelError('')
       setAnalysisStage('Waking analysis service…')
-      setAnalysisProgress({ stage: 'queued', stage_label: 'Queued', progress_pct: 0, status: 'queued' })
+      setAnalysisProgress({ stage: 'queued', stage_label: 'Queued', progress_pct: 5, status: 'queued' })
       setToast({
         type: 'info',
         text: 'Starting Case Intelligence… Your existing analysis will stay visible until the update succeeds.',
       })
       try {
-        await apiFetch(`${A}/health`)
+        await apiFetch(`${A}/health`, { signal: pollCtrl.signal })
       } catch {}
-      const started = await post(`/cases/${activeCase.id}/intelligence/analyze`)
+      const started = await post(`/cases/${targetCaseId}/intelligence/analyze`)
       const jobId = started.job_id
       if (!jobId) throw Error('The server did not create an analysis job. Please retry.')
+      activeJobIdRef.current = jobId
+
       const deadline = Date.now() + 180000
       let finalJob = null
+      let consecutiveNetErrors = 0
+
       while (Date.now() < deadline) {
+        if (pollCtrl.signal.aborted || activeJobIdRef.current !== jobId) return
         await new Promise((r) => setTimeout(r, 2200))
-        const j = await req(`/cases/${activeCase.id}/intelligence/status/${jobId}`)
+        if (pollCtrl.signal.aborted || activeJobIdRef.current !== jobId) return
+
+        let res
+        try {
+          res = await apiFetch(`${A}/cases/${targetCaseId}/intelligence/status/${jobId}`, { signal: pollCtrl.signal })
+          consecutiveNetErrors = 0
+        } catch (netErr) {
+          if (netErr?.name === 'AbortError') return
+          consecutiveNetErrors += 1
+          if (consecutiveNetErrors >= 3) {
+            throw Error('Lost connection while checking analysis progress. Please retry.')
+          }
+          await new Promise((r) => setTimeout(r, 1500 * consecutiveNetErrors))
+          continue
+        }
+
+        if (res.status === 401 || res.status === 403) {
+          throw Error('Session expired or unauthorized. Please sign in again.')
+        }
+        if (res.status === 404) {
+          // Worker may have restarted after persisting to Supabase; check authoritative endpoint once
+          const savedIntel = await req(`/cases/${targetCaseId}/intelligence`).catch(() => null)
+          if (savedIntel && savedIntel.status === 'ready' && savedIntel.intelligence) {
+            finalJob = { status: 'completed', result: savedIntel }
+            break
+          }
+          throw Error('Analysis job was interrupted (server restarted). Please retry.')
+        }
+
+        const j = await res.json().catch(() => ({}))
+        if (!res.ok) {
+          throw Error(typeof j.detail === 'string' ? j.detail : `Status check failed (${res.status})`)
+        }
+
         setAnalysisStage(j.stage_label || j.message || j.stage || 'Analyzing case…')
         setAnalysisProgress({
           stage: j.stage || 'processing',
@@ -416,27 +477,43 @@ export default function CaseWorkspace({
           progress_pct: j.progress_pct ?? null,
           status: j.status,
         })
+
         if (j.status === 'completed') {
           finalJob = j
           break
         }
-        if (j.status === 'failed') throw Error(j.error?.message || j.message || 'Case Intelligence could not be completed.')
+        if (j.status === 'failed') {
+          throw Error(j.error?.message || j.message || 'Case Intelligence could not be completed.')
+        }
       }
-      if (!finalJob) throw Error('Case analysis is still taking too long. Your previous analysis is safe; please retry shortly.')
-      const d = finalJob.result || {}
+
+      if (pollCtrl.signal.aborted || activeJobIdRef.current !== jobId) return
+      if (!finalJob) throw Error('Case analysis timed out. Please retry shortly.')
+
+      let d = finalJob.result || {}
+      if (!d.intelligence) {
+        d = await req(`/cases/${targetCaseId}/intelligence`)
+      }
       setIntel(d.intelligence || null)
       setIntelStatus(d.status || 'ready')
       setIntelUpdated(d.updated_at || Date.now() / 1000)
+      setIntelError('')
       const warnings = d.warnings || d.intelligence?._generation?.warnings || []
       setToast({
         type: warnings.length ? 'info' : 'success',
         text: warnings.length
           ? 'Case Intelligence completed with a warning: ' + warnings[0]
-          : 'Case Intelligence ready. Timeline, Evidence, Contradictions and Brief are cached.',
+          : 'Case Intelligence ready. Evidence Graph, Timeline, Contradictions and Brief are synchronized.',
       })
+    }).catch((err) => {
+      const emsg = friendly(err)
+      setIntelError(emsg)
+    }).finally(() => {
+      analysisRunningRef.current = false
       setAnalysisStage('')
       setAnalysisProgress(null)
     })
+  }
 
   const buildIssueMap = () =>
     run(async () => {
@@ -1123,6 +1200,12 @@ export default function CaseWorkspace({
               <SectionTitle eyebrow="CASE INTELLIGENCE" title="Legal Evidence & Claim Graph" />
               <EvidenceGraph
                 caseId={activeCase.id}
+                intelStatus={intelStatus}
+                intelUpdated={intelUpdated}
+                intelError={intelError}
+                analyzing={busy && Boolean(analysisProgress)}
+                analysisProgress={analysisProgress}
+                onAnalyze={analyzeCase}
                 onOpenDocument={(docName) => {
                   const d = docs.find((doc) => doc.name === docName)
                   if (d) openPdf(d)
@@ -1136,12 +1219,20 @@ export default function CaseWorkspace({
             <div className="case-panel-v3">
               <SectionTitle eyebrow="CASE INTELLIGENCE" title="Chronological Case Timeline & Conflict Tracker">
                 {intelStatus !== 'ready' && (
-                  <button className="btn-primary" onClick={analyzeCase}>
-                    Analyze Case
+                  <button className="btn-primary" onClick={analyzeCase} disabled={busy}>
+                    {busy ? 'Analyzing…' : 'Analyze Case'}
                   </button>
                 )}
               </SectionTitle>
-              <CaseTimeline caseId={activeCase.id} />
+              <CaseTimeline
+                caseId={activeCase.id}
+                intelStatus={intelStatus}
+                intelUpdated={intelUpdated}
+                intelError={intelError}
+                analyzing={busy && Boolean(analysisProgress)}
+                analysisProgress={analysisProgress}
+                onAnalyze={analyzeCase}
+              />
             </div>
           )}
 
@@ -1216,7 +1307,15 @@ export default function CaseWorkspace({
                   </button>
                 )}
               </SectionTitle>
-              <ContradictionsView caseId={activeCase.id} />
+              <ContradictionsView
+                caseId={activeCase.id}
+                intelStatus={intelStatus}
+                intelUpdated={intelUpdated}
+                intelError={intelError}
+                analyzing={busy && Boolean(analysisProgress)}
+                analysisProgress={analysisProgress}
+                onAnalyze={analyzeCase}
+              />
             </div>
           )}
 

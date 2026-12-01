@@ -14,24 +14,47 @@ const CATEGORY_NAMES = {
   factual_claims: 'Factual Claims',
 }
 
-export default function ContradictionsView({ caseId, contradictionsData: propContradictionsData, onOpenDocument, loading: propLoading = false }) {
+export default function ContradictionsView({
+  caseId,
+  contradictionsData: propContradictionsData,
+  onOpenDocument,
+  loading: propLoading = false,
+  intelStatus = 'ready',
+  intelUpdated = null,
+  intelError = '',
+  analyzing = false,
+  analysisProgress = null,
+  onAnalyze,
+}) {
   const [internalContradictionsData, setInternalContradictionsData] = useState(null)
   const [internalLoading, setInternalLoading] = useState(false)
+  const [fetchError, setFetchError] = useState('')
   const [activeCategory, setActiveCategory] = useState('ALL')
   const [statusFilter, setStatusFilter] = useState('ALL') // 'ALL', 'confirmed', 'possible'
 
   useEffect(() => {
-    if (caseId && !propContradictionsData) {
-      setInternalLoading(true)
-      apiFetch(`${API_BASE}/cases/${caseId}/contradictions`)
-        .then((res) => res.json())
-        .then((data) => {
-          setInternalContradictionsData(data.contradictions || data)
-        })
-        .catch((err) => console.warn('Failed to load contradictions:', err))
-        .finally(() => setInternalLoading(false))
-    }
-  }, [caseId, propContradictionsData])
+    if (!caseId || propContradictionsData || analyzing) return
+    const ctrl = new AbortController()
+    setInternalLoading(true)
+    setFetchError('')
+    apiFetch(`${API_BASE}/cases/${caseId}/contradictions`, { signal: ctrl.signal })
+      .then(async (res) => {
+        const data = await res.json().catch(() => ({}))
+        if (!res.ok) throw new Error(data.detail || `Failed to load Contradictions (${res.status})`)
+        if (!ctrl.signal.aborted) {
+          setInternalContradictionsData(data.contradictions ? data : (data.contradictions || data))
+        }
+      })
+      .catch((err) => {
+        if (err?.name !== 'AbortError' && !ctrl.signal.aborted) {
+          setFetchError(err.message || 'Could not load Contradictions.')
+        }
+      })
+      .finally(() => {
+        if (!ctrl.signal.aborted) setInternalLoading(false)
+      })
+    return () => ctrl.abort()
+  }, [caseId, propContradictionsData, analyzing, intelUpdated, intelStatus])
 
   const contradictionsData = propContradictionsData || internalContradictionsData
   const loading = propLoading || internalLoading
@@ -51,12 +74,32 @@ export default function ContradictionsView({ caseId, contradictionsData: propCon
     return Array.from(new Set(items.map((i) => i.category)))
   }, [items])
 
-  if (loading) {
+  if (analyzing || loading) {
     return (
       <div className="contradictions-loading">
         <div className="graph-spinner" />
-        <p>Scanning Cross-Document Inconsistencies…</p>
-        <small>Running semantic & NLI verification across uploaded exhibits</small>
+        <p>{analysisProgress?.stage_label || 'Loading Cross-Document Contradictions…'}</p>
+        <small>
+          {analysisProgress?.progress_pct != null
+            ? `Case Intelligence progress: ${analysisProgress.progress_pct}%`
+            : 'Synchronizing factual assertions from Case Intelligence'}
+        </small>
+      </div>
+    )
+  }
+
+  const activeError = intelError || fetchError
+  if (activeError && items.length === 0) {
+    return (
+      <div className="empty-graph-state">
+        <span className="empty-icon">⚠️</span>
+        <h3>Contradiction Scan Failed</h3>
+        <p>{activeError}</p>
+        {onAnalyze && (
+          <button type="button" className="btn-primary" onClick={onAnalyze} style={{ marginTop: '12px' }}>
+            ↻ Retry Analysis
+          </button>
+        )}
       </div>
     )
   }

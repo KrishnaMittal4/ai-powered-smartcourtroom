@@ -1,10 +1,27 @@
 """Free-tier optimized single-run Case Intelligence Engine."""
-import hashlib, json, os, re, sqlite3, time
+import hashlib, json, logging, os, re, sqlite3, time
 from fastapi import HTTPException
+from pydantic import BaseModel, Field
 from case_workspace import DB_PATH, assert_case, list_documents
 import supabase_repository as sb
 from llm_router import route_task, call_groq, call_gemini, GROQ_FALLBACK_MODEL
 from rag_pipeline import search
+
+logger = logging.getLogger("case_engine")
+ANALYSIS_VERSION = "v2"
+
+
+class CanonicalIntelligenceSchema(BaseModel):
+    summary: str = ""
+    parties: list = Field(default_factory=list)
+    important_facts: list = Field(default_factory=list)
+    legal_issues: list = Field(default_factory=list)
+    timeline: list = Field(default_factory=list)
+    evidence: list = Field(default_factory=list)
+    claims: list = Field(default_factory=list)
+    contradictions: list = Field(default_factory=list)
+    statutes: list = Field(default_factory=list)
+    unresolved_questions: list = Field(default_factory=list)
 
 
 def init_case_engine_db():
@@ -280,74 +297,141 @@ def _structured_repair_fallback(raw, schema, client, failed_provider):
         return None, {**result,'parse_error':str(exc)}
 
 
-def analyze_once(user_id,case_id,client,embed,reranker,progress=None):
+def analyze_once(user_id, case_id, client, embed, reranker, progress=None):
     from private_case_rag import _ensure_embed_model
     progress = progress or (lambda stage, message=None: None)
+    t_total = time.perf_counter()
+
     def step(stage, message):
-        print(f"[CASE-INTEL] {stage}: {message}")
+        logger.info("case_analysis_stage", extra={"event_type": stage, "case_id": str(case_id), "stage": stage})
         progress(stage, message)
-    step('preparing_documents','Preparing private case documents')
-    embed=_ensure_embed_model(embed)
-    assert_case(user_id,case_id)
-    if not list_documents(user_id,case_id): raise HTTPException(400,'Upload at least one private case PDF first.')
-    step('retrieving_context','Selecting source-grounded case excerpts')
-    context=_compact_context(user_id,case_id,embed,reranker,int(os.getenv('CASE_INTELLIGENCE_MAX_CHARS','10000')))
-    if not context: raise HTTPException(400,'No extractable case text was found.')
-    schema='{"summary":"","parties":[{"name":"","role":"","source_file":"","page":null}],"important_facts":[{"fact":"","source_file":"","page":null}],"legal_issues":[{"issue":"","basis":"","source_file":"","page":null}],"timeline":[{"date":"","time":null,"event":"","source_file":"","page":null}],"evidence":[{"label":"","type":"testimonial|digital|documentary|forensic|physical|other","summary":"","supports":"prosecution|defence|neutral|unknown","source_file":"","page":null,"caveat":""}],"claims":[{"topic":"","claim":"","source_file":"","page":null}],"contradictions":[{"issue":"","statement_a":"","source_a":"","page_a":null,"statement_b":"","source_b":"","page_b":null,"severity":"low|medium|high","explanation":""}],"statutes":[{"provision":"","context":"","source_file":"","page":null}],"unresolved_questions":[]}'
-    prompt=("You are LEXAI Case Intelligence. Analyze ONLY supplied source-grounded excerpts. Do not invent facts, dates, parties, statutes, evidence or citations. If information is absent, use an empty array or add an unresolved question. Only mark a contradiction when supplied sources genuinely conflict. Keep values concise so the JSON completes within the output budget. Return ONE valid JSON object only. Do not use markdown fences or prose. Schema:\n"+schema+"\n\nCASE EXCERPTS:\n"+context)
-    step('generating_analysis','Generating structured Case Intelligence')
-    result=route_task('case_intelligence', prompt, purpose='extract', groq_client=client, temperature=.1, max_tokens=int(os.getenv('TOKENS_CASE_INTELLIGENCE','1400')))
+
+    t_prep = time.perf_counter()
+    step('preparing_documents', 'Preparing private case documents')
+    embed = _ensure_embed_model(embed)
+    assert_case(user_id, case_id)
+    if not list_documents(user_id, case_id):
+        raise HTTPException(400, 'Upload at least one private case PDF first.')
+    prep_ms = round((time.perf_counter() - t_prep) * 1000, 1)
+    logger.info("documents_ready", extra={"event_type": "documents_ready", "case_id": str(case_id), "elapsed_ms": prep_ms})
+
+    t_ret = time.perf_counter()
+    step('retrieving_context', 'Selecting source-grounded case excerpts')
+    context = _compact_context(user_id, case_id, embed, reranker, int(os.getenv('CASE_INTELLIGENCE_MAX_CHARS', '10000')))
+    if not context:
+        raise HTTPException(400, 'No extractable case text was found.')
+    ret_ms = round((time.perf_counter() - t_ret) * 1000, 1)
+    logger.info("retrieval_completed", extra={"event_type": "retrieval_completed", "case_id": str(case_id), "elapsed_ms": ret_ms})
+
+    schema = '{"summary":"","parties":[{"name":"","role":"","source_file":"","page":null}],"important_facts":[{"fact":"","source_file":"","page":null}],"legal_issues":[{"issue":"","basis":"","source_file":"","page":null}],"timeline":[{"date":"","time":null,"event":"","source_file":"","page":null}],"evidence":[{"label":"","type":"testimonial|digital|documentary|forensic|physical|other","summary":"","supports":"prosecution|defence|neutral|unknown","source_file":"","page":null,"caveat":""}],"claims":[{"topic":"","claim":"","source_file":"","page":null}],"contradictions":[{"issue":"","statement_a":"","source_a":"","page_a":null,"statement_b":"","source_b":"","page_b":null,"severity":"low|medium|high","explanation":""}],"statutes":[{"provision":"","context":"","source_file":"","page":null}],"unresolved_questions":[]}'
+    prompt = ("You are LEXAI Case Intelligence. Analyze ONLY supplied source-grounded excerpts. Do not invent facts, dates, parties, statutes, evidence or citations. If information is absent, use an empty array or add an unresolved question. Only mark a contradiction when supplied sources genuinely conflict. Keep values concise so the JSON completes within the output budget. Return ONE valid JSON object only. Do not use markdown fences or prose. Schema:\n" + schema + "\n\nCASE EXCERPTS:\n" + context)
+
+    t_llm = time.perf_counter()
+    step('generating_analysis', 'Generating structured Case Intelligence')
+    logger.info("llm_started", extra={"event_type": "llm_started", "case_id": str(case_id)})
+    result = route_task('case_intelligence', prompt, purpose='extract', groq_client=client, temperature=.1, max_tokens=int(os.getenv('TOKENS_CASE_INTELLIGENCE', '1400')))
     if not result.get('ok'):
-        raise HTTPException(502, detail={'code':'provider_unavailable','message':'Case Intelligence providers are temporarily unavailable. Private Q&A and evidence verification remain available.','retryable':True})
-    step('normalizing','Validating and normalizing structured analysis')
-    raw=result.get('text',''); warnings=[]
+        raise HTTPException(502, detail={'code': 'provider_unavailable', 'message': 'Case Intelligence providers are temporarily unavailable. Private Q&A and evidence verification remain available.', 'retryable': True})
+    llm_ms = round((time.perf_counter() - t_llm) * 1000, 1)
+    logger.info("llm_completed", extra={"event_type": "llm_completed", "case_id": str(case_id), "provider": result.get('provider'), "model": result.get('model'), "elapsed_ms": llm_ms})
+
+    t_norm = time.perf_counter()
+    step('normalizing', 'Validating and normalizing structured analysis')
+    raw = result.get('text', '')
+    warnings = []
     try:
-        data,locally_repaired=_parse_structured(raw); data=_normalize_intelligence(data)
-        if locally_repaired: warnings.append('Provider JSON required local structural repair.')
+        data, locally_repaired = _parse_structured(raw)
+        data = _normalize_intelligence(data)
+        if locally_repaired:
+            warnings.append('Provider JSON required local structural repair.')
     except Exception:
-        data,repair_meta=_structured_repair_fallback(raw,schema,client,result.get('provider'))
+        data, repair_meta = _structured_repair_fallback(raw, schema, client, result.get('provider'))
         if data is None:
-            data=_normalize_intelligence({'summary':'Advanced structured analysis could not be fully parsed. Private document Q&A and evidence verification remain available.'})
+            data = _normalize_intelligence({'summary': 'Advanced structured analysis could not be fully parsed. Private document Q&A and evidence verification remain available.'})
             warnings.append('Structured analysis was incomplete after local repair and alternate-provider repair. Empty sections were preserved safely.')
-            repair_meta=repair_meta or {}
+            repair_meta = repair_meta or {}
         else:
             warnings.append('Structured output was repaired by the alternate AI provider without adding new facts.')
-        result={**result,'repair_provider':repair_meta.get('provider'),'repair_model':repair_meta.get('model')}
-    # A substantial summary with no timeline/evidence/issues is almost always a schema-loss problem,
-    # not a legitimately complete analysis. Attempt one compact targeted extraction.
-    if data.get('summary') and len(data.get('summary','')) >= 80 and _structured_children_empty(data):
-        recovered,recovery_meta=_targeted_structure_fallback(context,client,result)
+        result = {**result, 'repair_provider': repair_meta.get('provider'), 'repair_model': repair_meta.get('model')}
+
+    if data.get('summary') and len(data.get('summary', '')) >= 80 and _structured_children_empty(data):
+        recovered, recovery_meta = _targeted_structure_fallback(context, client, result)
         if recovered:
-            for key in ('timeline','evidence','contradictions','legal_issues'):
-                if not data.get(key) and recovered.get(key): data[key]=recovered[key]
-            if any(recovered.get(k) for k in ('timeline','evidence','legal_issues')):
+            for key in ('timeline', 'evidence', 'contradictions', 'legal_issues'):
+                if not data.get(key) and recovered.get(key):
+                    data[key] = recovered[key]
+            if any(recovered.get(k) for k in ('timeline', 'evidence', 'legal_issues')):
                 warnings.append('Structured child sections were recovered with a targeted extraction pass.')
-                result={**result,'structure_recovery_provider':recovery_meta.get('provider'),'structure_recovery_model':recovery_meta.get('model')}
+                result = {**result, 'structure_recovery_provider': recovery_meta.get('provider'), 'structure_recovery_model': recovery_meta.get('model')}
         if _structured_children_empty(data):
             warnings.append('Case summary was generated, but Timeline, Evidence and Legal Issues could not be reliably extracted. Re-analyze after checking source text quality.')
-            data['_incomplete_structured_analysis']=True
+            data['_incomplete_structured_analysis'] = True
 
-    completeness=_completeness(data)
-    data['_completeness']=completeness
-    if completeness['status']=='incomplete':
-        # Never overwrite a previously useful cache with an empty normalized object.
-        # The background job will surface this as failed/retryable instead of "mapped and ready".
-        raise HTTPException(422, detail={'code':'incomplete_case_intelligence','message':'Case Intelligence could not extract a reliable summary plus Timeline, Evidence or Legal Issues from the uploaded documents. Check PDF text/OCR quality and retry.','retryable':True,'completeness':completeness})
-    if completeness['status']=='partial':
+    # Strict Pydantic schema validation (ensures all arrays are lists, never None/undefined)
+    validated = CanonicalIntelligenceSchema(**{k: data.get(k) for k in CanonicalIntelligenceSchema.model_fields}).model_dump()
+    data.update(validated)
+
+    completeness = _completeness(data)
+    data['_completeness'] = completeness
+    if completeness['status'] == 'incomplete':
+        raise HTTPException(422, detail={'code': 'incomplete_case_intelligence', 'message': 'Case Intelligence could not extract a reliable summary plus Timeline, Evidence or Legal Issues from the uploaded documents. Check PDF text/OCR quality and retry.', 'retryable': True, 'completeness': completeness})
+    if completeness['status'] == 'partial':
         warnings.append('Case Intelligence is partial: only one structured section was confidently extracted.')
-        data['_incomplete_structured_analysis']=True
+        data['_incomplete_structured_analysis'] = True
     else:
-        data['_incomplete_structured_analysis']=False
-    data['_analysis_status']=completeness['status']
-    data['_generation']={'provider':result.get('provider'),'model':result.get('model'),'fallback_used':bool(result.get('fallback_used') or result.get('resilience_fallback')),'fallback_reason':result.get('fallback_reason'),'repair_provider':result.get('repair_provider'),'repair_model':result.get('repair_model'),'structure_recovery_provider':result.get('structure_recovery_provider'),'structure_recovery_model':result.get('structure_recovery_model'),'warnings':warnings}
-    step('saving','Saving completed Case Intelligence')
-    fp=_fingerprint(user_id,case_id); now=int(time.time())
-    if sb.enabled(): sb.cache_set(user_id,case_id,'case_intelligence',fp,data)
+        data['_incomplete_structured_analysis'] = False
+
+    norm_ms = round((time.perf_counter() - t_norm) * 1000, 1)
+    logger.info("normalization_completed", extra={"event_type": "normalization_completed", "case_id": str(case_id), "elapsed_ms": norm_ms})
+
+    fp = _fingerprint(user_id, case_id)
+    now = int(time.time())
+    data['_analysis_status'] = completeness['status']
+    data['_analysis_version'] = ANALYSIS_VERSION
+    data['_document_fingerprint'] = fp
+    data['_updated_at'] = now
+
+    t_save = time.perf_counter()
+    step('saving', 'Saving completed Case Intelligence')
+    total_ms = round((time.perf_counter() - t_total) * 1000, 1)
+    timings = {
+        'document_prep_ms': prep_ms,
+        'retrieval_ms': ret_ms,
+        'llm_ms': llm_ms,
+        'normalization_ms': norm_ms,
+        'total_ms': total_ms,
+    }
+    data['_generation'] = {
+        'provider': result.get('provider'),
+        'model': result.get('model'),
+        'fallback_used': bool(result.get('fallback_used') or result.get('resilience_fallback')),
+        'fallback_reason': result.get('fallback_reason'),
+        'repair_provider': result.get('repair_provider'),
+        'repair_model': result.get('repair_model'),
+        'structure_recovery_provider': result.get('structure_recovery_provider'),
+        'structure_recovery_model': result.get('structure_recovery_model'),
+        'warnings': warnings,
+        'timings': timings,
+    }
+
+    if sb.enabled():
+        try:
+            sb.cache_set(user_id, case_id, 'case_intelligence', fp, data)
+        except Exception as exc:
+            logger.error("Supabase persistence failed for case=%s: %s", case_id, exc)
+            raise HTTPException(502, detail={'code': 'supabase_save_failed', 'message': 'Could not persist Case Intelligence to Supabase. Please retry.', 'retryable': True}) from exc
     else:
         with sqlite3.connect(DB_PATH) as db:
-            db.execute('INSERT OR REPLACE INTO case_intelligence_cache(case_id,user_id,document_fingerprint,payload,updated_at) VALUES(?,?,?,?,?)',(case_id,user_id,fp,json.dumps(data,ensure_ascii=False),now)); db.commit()
-    step('completed','Case Intelligence completed')
-    return {'status':'ready','stale':False,'partial':bool(warnings),'warnings':warnings,'updated_at':now,'intelligence':data}
+            db.execute('INSERT OR REPLACE INTO case_intelligence_cache(case_id,user_id,document_fingerprint,payload,updated_at) VALUES(?,?,?,?,?)', (case_id, user_id, fp, json.dumps(data, ensure_ascii=False), now))
+            db.commit()
+
+    save_ms = round((time.perf_counter() - t_save) * 1000, 1)
+    timings['supabase_save_ms'] = save_ms
+    timings['total_ms'] = round((time.perf_counter() - t_total) * 1000, 1)
+    logger.info("supabase_saved", extra={"event_type": "supabase_saved", "case_id": str(case_id), "elapsed_ms": save_ms})
+
+    step('completed', 'Case Intelligence completed')
+    return {'status': 'ready', 'stale': False, 'partial': bool(warnings), 'warnings': warnings, 'updated_at': now, 'intelligence': data, 'timings': timings}
 
 
 def section(user_id,case_id,kind):
@@ -367,113 +451,111 @@ def brief(user_id,case_id):
 
 
 
-# ─── Specialized Feature Endpoints Caching ───────────────────────────────────
+# ─── Specialized Feature Endpoints (Derived from Canonical Case Intelligence) ─
 
 def get_or_build_evidence_graph(user_id: int, case_id: str, client=None):
-    """Retrieves or builds the Legal Evidence & Claim Graph for a case workspace."""
+    """Derives the Legal Evidence & Claim Graph from canonical Case Intelligence (zero extra LLM calls)."""
     assert_case(user_id, case_id)
-    fp = _fingerprint(user_id, case_id)
-    cache_key = f"evidence_graph_{fp}"
-    
-    # Check cache in DB if available
-    if not sb.enabled():
-        with sqlite3.connect(DB_PATH) as db:
-            db.execute("""CREATE TABLE IF NOT EXISTS case_feature_cache(
-                case_id TEXT NOT NULL, user_id INTEGER NOT NULL, feature_key TEXT NOT NULL,
-                payload TEXT NOT NULL, updated_at INTEGER NOT NULL, PRIMARY KEY(case_id, user_id, feature_key))""")
-            row = db.execute("SELECT payload FROM case_feature_cache WHERE case_id=? AND user_id=? AND feature_key=?", (case_id, user_id, cache_key)).fetchone()
-            if row:
-                try:
-                    return json.loads(row[0])
-                except Exception:
-                    pass
+    intel_res = get_intelligence(user_id, case_id)
+    intel = intel_res.get("intelligence")
+    if intel:
+        from legal_evidence_graph import build_evidence_graph_from_intelligence
+        graph = build_evidence_graph_from_intelligence(intel)
+        return {
+            **graph,
+            "intelligence_status": intel_res.get("status", "ready"),
+            "stale": bool(intel_res.get("stale")),
+        }
 
-    from private_case_rag import _page_records
-    records = _page_records(user_id, case_id)
-    if not records:
-        return {"nodes": [], "edges": [], "summary": {"total_nodes": 0, "total_edges": 0, "message": "Upload case documents first."}}
-
-    from legal_evidence_graph import extract_evidence_graph_with_llm
-    graph = extract_evidence_graph_with_llm(records, client)
-
-    # Cache result
-    now = int(time.time())
-    if not sb.enabled():
-        with sqlite3.connect(DB_PATH) as db:
-            db.execute("INSERT OR REPLACE INTO case_feature_cache VALUES (?, ?, ?, ?, ?)",
-                       (case_id, user_id, cache_key, json.dumps(graph, ensure_ascii=False), now))
-            db.commit()
-
-    return graph
+    return {
+        "nodes": [],
+        "edges": [],
+        "intelligence_status": intel_res.get("status", "missing"),
+        "stale": True,
+        "summary": {
+            "total_nodes": 0,
+            "total_edges": 0,
+            "message": "Run Case Intelligence analysis to build the Evidence Graph.",
+        },
+    }
 
 
 def get_or_build_timeline(user_id: int, case_id: str, client=None):
-    """Retrieves or builds the Automatic Case Timeline with Date Conflict detection."""
+    """Derives the Chronological Case Timeline from canonical Case Intelligence (zero extra LLM calls)."""
     assert_case(user_id, case_id)
-    fp = _fingerprint(user_id, case_id)
-    cache_key = f"timeline_{fp}"
+    intel_res = get_intelligence(user_id, case_id)
+    intel = intel_res.get("intelligence")
+    if intel:
+        from case_timeline import build_timeline_from_intelligence
+        tl = build_timeline_from_intelligence(intel)
+        return {
+            **tl,
+            "intelligence_status": intel_res.get("status", "ready"),
+            "stale": bool(intel_res.get("stale")),
+        }
 
-    if not sb.enabled():
-        with sqlite3.connect(DB_PATH) as db:
-            db.execute("""CREATE TABLE IF NOT EXISTS case_feature_cache(
-                case_id TEXT NOT NULL, user_id INTEGER NOT NULL, feature_key TEXT NOT NULL,
-                payload TEXT NOT NULL, updated_at INTEGER NOT NULL, PRIMARY KEY(case_id, user_id, feature_key))""")
-            row = db.execute("SELECT payload FROM case_feature_cache WHERE case_id=? AND user_id=? AND feature_key=?", (case_id, user_id, cache_key)).fetchone()
-            if row:
-                try:
-                    return json.loads(row[0])
-                except Exception:
-                    pass
-
-    from private_case_rag import _page_records
-    records = _page_records(user_id, case_id)
-    if not records:
-        return {"events": [], "conflict_count": 0, "message": "Upload case documents first."}
-
-    from case_timeline import extract_timeline_with_llm
-    timeline = extract_timeline_with_llm(records, client)
-
-    now = int(time.time())
-    if not sb.enabled():
-        with sqlite3.connect(DB_PATH) as db:
-            db.execute("INSERT OR REPLACE INTO case_feature_cache VALUES (?, ?, ?, ?, ?)",
-                       (case_id, user_id, cache_key, json.dumps(timeline, ensure_ascii=False), now))
-            db.commit()
-
-    return timeline
+    return {
+        "events": [],
+        "conflict_count": 0,
+        "intelligence_status": intel_res.get("status", "missing"),
+        "stale": True,
+        "message": "Run Case Intelligence analysis to extract the chronological timeline.",
+    }
 
 
 def get_or_build_contradictions(user_id: int, case_id: str, client=None):
-    """Retrieves or builds Cross-Document Contradiction records for a case workspace."""
+    """Derives Cross-Document Contradictions from canonical Case Intelligence (zero extra LLM calls)."""
     assert_case(user_id, case_id)
-    fp = _fingerprint(user_id, case_id)
-    cache_key = f"contradictions_{fp}"
+    intel_res = get_intelligence(user_id, case_id)
+    intel = intel_res.get("intelligence")
+    if intel:
+        raw_items = intel.get("contradictions") or []
+        contradictions = []
+        for idx, c in enumerate(raw_items):
+            if not isinstance(c, dict):
+                continue
+            sev = str(c.get("severity") or "medium").lower()
+            status = "confirmed" if sev == "high" else "possible"
+            contradictions.append({
+                "id": f"contra_{idx + 1}",
+                "category": "factual_claims",
+                "status": status,
+                "severity": sev,
+                "topic": c.get("issue") or "Factual Discrepancy",
+                "explanation": c.get("explanation") or c.get("issue") or "",
+                "claim_a": {
+                    "text": c.get("statement_a") or "",
+                    "source_document": c.get("source_a") or "Case Record",
+                    "page": c.get("page_a") or 1,
+                },
+                "claim_b": {
+                    "text": c.get("statement_b") or "",
+                    "source_document": c.get("source_b") or "Case Record",
+                    "page": c.get("page_b") or 1,
+                },
+            })
+        confirmed = sum(1 for x in contradictions if x["status"] == "confirmed")
+        possible = len(contradictions) - confirmed
+        return {
+            "contradictions": contradictions,
+            "summary": {
+                "total": len(contradictions),
+                "confirmed": confirmed,
+                "possible": possible,
+                "note": "Derived from canonical Case Intelligence." if contradictions else "No irreconcilable factual conflicts found in the analyzed case documents.",
+            },
+            "intelligence_status": intel_res.get("status", "ready"),
+            "stale": bool(intel_res.get("stale")),
+        }
 
-    if not sb.enabled():
-        with sqlite3.connect(DB_PATH) as db:
-            db.execute("""CREATE TABLE IF NOT EXISTS case_feature_cache(
-                case_id TEXT NOT NULL, user_id INTEGER NOT NULL, feature_key TEXT NOT NULL,
-                payload TEXT NOT NULL, updated_at INTEGER NOT NULL, PRIMARY KEY(case_id, user_id, feature_key))""")
-            row = db.execute("SELECT payload FROM case_feature_cache WHERE case_id=? AND user_id=? AND feature_key=?", (case_id, user_id, cache_key)).fetchone()
-            if row:
-                try:
-                    return json.loads(row[0])
-                except Exception:
-                    pass
-
-    from private_case_rag import _page_records
-    records = _page_records(user_id, case_id)
-    if not records:
-        return {"contradictions": [], "summary": {"total": 0, "confirmed": 0, "possible": 0, "message": "Upload case documents first."}}
-
-    from cross_document_contradictions import detect_cross_document_contradictions
-    contradictions = detect_cross_document_contradictions(records, client)
-
-    now = int(time.time())
-    if not sb.enabled():
-        with sqlite3.connect(DB_PATH) as db:
-            db.execute("INSERT OR REPLACE INTO case_feature_cache VALUES (?, ?, ?, ?, ?)",
-                       (case_id, user_id, cache_key, json.dumps(contradictions, ensure_ascii=False), now))
-            db.commit()
-
-    return contradictions
+    return {
+        "contradictions": [],
+        "summary": {
+            "total": 0,
+            "confirmed": 0,
+            "possible": 0,
+            "message": "Run Case Intelligence analysis to detect cross-document contradictions.",
+        },
+        "intelligence_status": intel_res.get("status", "missing"),
+        "stale": True,
+    }

@@ -31,9 +31,21 @@ const EDGE_COLORS = {
   RELATED_TO: '#64748b',
 }
 
-export default function EvidenceGraph({ caseId, graphData: propGraphData, onOpenDocument, loading: propLoading = false }) {
+export default function EvidenceGraph({
+  caseId,
+  graphData: propGraphData,
+  onOpenDocument,
+  loading: propLoading = false,
+  intelStatus = 'ready',
+  intelUpdated = null,
+  intelError = '',
+  analyzing = false,
+  analysisProgress = null,
+  onAnalyze,
+}) {
   const [internalGraphData, setInternalGraphData] = useState(null)
   const [internalLoading, setInternalLoading] = useState(false)
+  const [fetchError, setFetchError] = useState('')
   const [activeFilter, setActiveFilter] = useState('ALL')
   const [selectedNode, setSelectedNode] = useState(null)
   const [zoom, setZoom] = useState(1)
@@ -43,17 +55,28 @@ export default function EvidenceGraph({ caseId, graphData: propGraphData, onOpen
   const containerRef = useRef(null)
 
   useEffect(() => {
-    if (caseId && !propGraphData) {
-      setInternalLoading(true)
-      apiFetch(`${API_BASE}/cases/${caseId}/evidence-graph`)
-        .then((res) => res.json())
-        .then((data) => {
+    if (!caseId || propGraphData || analyzing) return
+    const ctrl = new AbortController()
+    setInternalLoading(true)
+    setFetchError('')
+    apiFetch(`${API_BASE}/cases/${caseId}/evidence-graph`, { signal: ctrl.signal })
+      .then(async (res) => {
+        const data = await res.json().catch(() => ({}))
+        if (!res.ok) throw new Error(data.detail || `Failed to load Evidence Graph (${res.status})`)
+        if (!ctrl.signal.aborted) {
           setInternalGraphData(data.graph || data)
-        })
-        .catch((err) => console.warn('Failed to load evidence graph:', err))
-        .finally(() => setInternalLoading(false))
-    }
-  }, [caseId, propGraphData])
+        }
+      })
+      .catch((err) => {
+        if (err?.name !== 'AbortError' && !ctrl.signal.aborted) {
+          setFetchError(err.message || 'Could not load Evidence Graph.')
+        }
+      })
+      .finally(() => {
+        if (!ctrl.signal.aborted) setInternalLoading(false)
+      })
+    return () => ctrl.abort()
+  }, [caseId, propGraphData, analyzing, intelUpdated, intelStatus])
 
   const graphData = propGraphData || internalGraphData
   const loading = propLoading || internalLoading
@@ -142,12 +165,32 @@ export default function EvidenceGraph({ caseId, graphData: propGraphData, onOpen
     return rels
   }, [selectedNode, edges, nodes])
 
-  if (loading) {
+  if (analyzing || loading) {
     return (
       <div className="evidence-graph-loading">
         <div className="graph-spinner" />
-        <p>Synthesizing Case Evidence & Claim Graph…</p>
-        <small>Parsing claims, statutes, citations and factual nexus with strict provenance</small>
+        <p>{analysisProgress?.stage_label || 'Loading Case Evidence & Claim Graph…'}</p>
+        <small>
+          {analysisProgress?.progress_pct != null
+            ? `Case Intelligence progress: ${analysisProgress.progress_pct}%`
+            : 'Deriving grounded nodes, statutes, and relationships from Case Intelligence'}
+        </small>
+      </div>
+    )
+  }
+
+  const activeError = intelError || fetchError
+  if (activeError && nodes.length === 0) {
+    return (
+      <div className="empty-graph-state">
+        <span className="empty-icon">⚠️</span>
+        <h3>Case Intelligence Analysis Failed</h3>
+        <p>{activeError}</p>
+        {onAnalyze && (
+          <button type="button" className="btn-primary" onClick={onAnalyze} style={{ marginTop: '12px' }}>
+            ↻ Retry Analysis
+          </button>
+        )}
       </div>
     )
   }
@@ -157,13 +200,45 @@ export default function EvidenceGraph({ caseId, graphData: propGraphData, onOpen
       <div className="empty-graph-state">
         <span className="empty-icon">🕸️</span>
         <h3>No Evidence Graph Available</h3>
-        <p>Upload case documents or re-analyze the case to construct the interactive claim graph.</p>
+        <p>No supported evidence relationships were extracted from the current case documents.</p>
+        {onAnalyze && (
+          <button type="button" className="btn-primary" onClick={onAnalyze} style={{ marginTop: '12px' }}>
+            {intelStatus === 'missing' ? '✦ Analyze Case' : '↻ Retry Analysis'}
+          </button>
+        )}
       </div>
     )
   }
 
+  const isStale = intelStatus === 'stale' || graphData?.stale
+
   return (
     <div className="evidence-graph-container">
+      {isStale && (
+        <div className="date-conflict-alert" style={{ margin: '8px 12px 0' }}>
+          <span className="alert-icon">↻</span>
+          <div className="alert-content" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', width: '100%', gap: '12px' }}>
+            <div>
+              <strong>Documents changed since this graph was generated</strong>
+              <p>Showing cached Evidence Graph until you run an update.</p>
+            </div>
+            {onAnalyze && (
+              <button type="button" className="btn-primary" onClick={onAnalyze}>
+                Update Case Analysis
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+      {nodes.length > 0 && edges.length === 0 && (
+        <div className="date-conflict-alert" style={{ margin: '8px 12px 0', borderColor: 'var(--gold-border)' }}>
+          <span className="alert-icon">ℹ️</span>
+          <div className="alert-content">
+            <strong>Entities extracted without explicit cross-links</strong>
+            <p>Nodes were extracted from your case documents, but no supported relationships were found between them.</p>
+          </div>
+        </div>
+      )}
       {/* Top Controls & Filter Bar */}
       <div className="graph-toolbar">
         <div className="filter-chips">

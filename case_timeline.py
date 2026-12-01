@@ -55,45 +55,87 @@ MONTH_MAP = {
 }
 
 
-def normalize_date_string(raw: str) -> Optional[str]:
-    """Attempts to standardize varied Indian legal date formats into YYYY-MM-DD."""
-    if not raw:
-        return None
-    cleaned = raw.strip().lower().rstrip(".,;")
+def normalize_date_info(raw: str) -> Dict[str, Any]:
+    """Standardize varied Indian legal date formats and track precision.
 
-    # 1. DD/MM/YYYY or DD-MM-YYYY or DD.MM.YYYY
-    m = re.match(r"^(\d{1,2})[-/\.](\d{1,2})[-/\.](\d{4})$", cleaned)
+    Returns:
+      {
+        "date_raw": str,
+        "date_normalized": Optional[str],   # YYYY-MM-DD, YYYY-MM, or YYYY
+        "date_precision": "day" | "month" | "year" | "unknown",
+        "sort_key": str,
+      }
+    """
+    raw_str = str(raw or "").strip()
+    if not raw_str:
+        return {"date_raw": "", "date_normalized": None, "date_precision": "unknown", "sort_key": "9999-99-99"}
+    cleaned = raw_str.lower().rstrip(".,;")
+
+    # 0. ISO YYYY-MM-DD or YYYY/MM/DD
+    m = re.match(r"^(\d{4})[-/\.](\d{1,2})[-/\.](\d{1,2})$", cleaned)
+    if m:
+        y, mth, d = int(m.group(1)), int(m.group(2)), int(m.group(3))
+        if 1 <= mth <= 12 and 1 <= d <= 31:
+            norm = f"{y:04d}-{mth:02d}-{d:02d}"
+            return {"date_raw": raw_str, "date_normalized": norm, "date_precision": "day", "sort_key": norm}
+
+    # 1. DD/MM/YYYY or DD-MM-YYYY or DD.MM.YYYY (or 2-digit year)
+    m = re.match(r"^(\d{1,2})[-/\.](\d{1,2})[-/\.](\d{2,4})$", cleaned)
     if m:
         d, mth, y = int(m.group(1)), int(m.group(2)), int(m.group(3))
+        if y < 100:
+            y += 2000 if y <= 40 else 1900
         if 1 <= d <= 31 and 1 <= mth <= 12:
-            return f"{y:04d}-{mth:02d}-{d:02d}"
+            norm = f"{y:04d}-{mth:02d}-{d:02d}"
+            return {"date_raw": raw_str, "date_normalized": norm, "date_precision": "day", "sort_key": norm}
 
-    # 2. DDth Month YYYY (e.g. 15th August 2021, 4 May 2022)
-    m = re.search(r"(\d{1,2})(?:st|nd|rd|th)?\s+([a-z]+)[\s,]+(\d{4})", cleaned)
+    # 2. DDth Month YYYY (e.g. 15th August 2021, 12 Mar 2024)
+    m = re.search(r"(\d{1,2})(?:st|nd|rd|th)?[\s,]+([a-z]+)[\s,]+(\d{4})", cleaned)
     if m:
         d = int(m.group(1))
         mth_str = m.group(2)
         y = int(m.group(3))
         mth_num = MONTH_MAP.get(mth_str[:3])
         if mth_num and 1 <= d <= 31:
-            return f"{y:04d}-{mth_num}-{d:02d}"
+            norm = f"{y:04d}-{mth_num}-{d:02d}"
+            return {"date_raw": raw_str, "date_normalized": norm, "date_precision": "day", "sort_key": norm}
 
     # 3. Month DD, YYYY
-    m = re.search(r"([a-z]+)\s+(\d{1,2})(?:st|nd|rd|th)?[\s,]+(\d{4})", cleaned)
+    m = re.search(r"([a-z]+)[\s,]+(\d{1,2})(?:st|nd|rd|th)?[\s,]+(\d{4})", cleaned)
     if m:
         mth_str = m.group(1)
         d = int(m.group(2))
         y = int(m.group(3))
         mth_num = MONTH_MAP.get(mth_str[:3])
         if mth_num and 1 <= d <= 31:
-            return f"{y:04d}-{mth_num}-{d:02d}"
+            norm = f"{y:04d}-{mth_num}-{d:02d}"
+            return {"date_raw": raw_str, "date_normalized": norm, "date_precision": "day", "sort_key": norm}
 
-    # 4. YYYY only
+    # 4. Month YYYY (partial date — e.g., "March 2024", "03/2024")
+    m = re.match(r"^([a-z]+)[\s,]+(\d{4})$", cleaned)
+    if m:
+        mth_num = MONTH_MAP.get(m.group(1)[:3])
+        if mth_num:
+            norm = f"{int(m.group(2)):04d}-{mth_num}"
+            return {"date_raw": raw_str, "date_normalized": norm, "date_precision": "month", "sort_key": f"{norm}-99"}
+
+    m = re.match(r"^(\d{1,2})[-/\.](\d{4})$", cleaned)
+    if m and 1 <= int(m.group(1)) <= 12:
+        norm = f"{int(m.group(2)):04d}-{int(m.group(1)):02d}"
+        return {"date_raw": raw_str, "date_normalized": norm, "date_precision": "month", "sort_key": f"{norm}-99"}
+
+    # 5. YYYY only (partial date — year precision)
     m = re.match(r"^(\d{4})$", cleaned)
     if m:
-        return f"{m.group(1)}-01-01"
+        norm = m.group(1)
+        return {"date_raw": raw_str, "date_normalized": norm, "date_precision": "year", "sort_key": f"{norm}-99-99"}
 
-    return None
+    return {"date_raw": raw_str, "date_normalized": None, "date_precision": "unknown", "sort_key": "9999-99-99"}
+
+
+def normalize_date_string(raw: str) -> Optional[str]:
+    """Backward-compatible wrapper returning normalized date string or None."""
+    return normalize_date_info(raw).get("date_normalized")
 
 
 def detect_date_conflicts(events: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
@@ -270,3 +312,81 @@ RULES:
     except Exception as exc:
         logger.error(f"LLM timeline extraction failed: {exc}", exc_info=True)
         return {"events": heuristic_events, "conflict_count": sum(1 for e in heuristic_events if e.get("has_conflict")), "method": "heuristic"}
+
+
+def _infer_event_type(text: str) -> str:
+    low = (text or "").lower()
+    checks = [
+        ("fir", ("fir", "first information report")),
+        ("arrest", ("arrest", "custody", "detained", "apprehended")),
+        ("chargesheet", ("chargesheet", "charge sheet", "final report")),
+        ("notice", ("notice", "demand notice", "statutory notice")),
+        ("complaint", ("complaint", "petition", "plaint", "suit filed")),
+        ("investigation", ("investigation", "seizure", "panchnama", "forensic")),
+        ("hearing", ("hearing", "listed", "adjourned", "arguments heard")),
+        ("judgment", ("judgment", "acquitted", "convicted", "decree")),
+        ("order", ("order", "bail", "injunction", "remand")),
+        ("appeal", ("appeal", "revision", "writ")),
+        ("deadline", ("deadline", "limitation", "within 15 days", "expiry")),
+        ("incident", ("incident", "dishonour", "accident", "offence", "occurrence")),
+    ]
+    for etype, kws in checks:
+        if any(kw in low for kw in kws):
+            return etype
+    return "other"
+
+
+def build_timeline_from_intelligence(intelligence: Dict[str, Any]) -> Dict[str, Any]:
+    """Derive chronological timeline + DATE CONFLICT detection from canonical Case Intelligence."""
+    if not isinstance(intelligence, dict):
+        return {"events": [], "conflict_count": 0, "method": "canonical_intelligence"}
+
+    raw_timeline = intelligence.get("timeline") or []
+    events: List[Dict[str, Any]] = []
+
+    for i, raw in enumerate(raw_timeline):
+        if isinstance(raw, str):
+            raw = {"event": raw}
+        if not isinstance(raw, dict):
+            continue
+        desc = str(raw.get("event") or raw.get("description") or "").strip()
+        if not desc:
+            continue
+        date_raw = str(raw.get("date") or raw.get("date_raw") or "").strip()
+        dinfo = normalize_date_info(date_raw)
+        etype = str(raw.get("event_type") or "").lower()
+        if etype not in EVENT_TYPES:
+            etype = _infer_event_type(desc)
+        doc_name = str(raw.get("source_file") or raw.get("source_document") or "Case Record")
+        try:
+            pg = int(raw.get("page")) if raw.get("page") not in (None, "", "?") else 1
+        except (TypeError, ValueError):
+            pg = 1
+
+        events.append({
+            "id": f"ev_{i + 1}",
+            "date": date_raw or "Date not specified",
+            "date_raw": date_raw,
+            "date_normalized": dinfo["date_normalized"],
+            "date_precision": dinfo["date_precision"],
+            "sort_key": dinfo["sort_key"],
+            "title": str(raw.get("title") or desc[:72]),
+            "event_type": etype,
+            "description": desc[:350],
+            "source_document": doc_name,
+            "source_file": doc_name,
+            "page": pg,
+            "passage": desc[:350],
+            "source_text": desc[:350],
+            "confidence": float(raw.get("confidence") or 0.9),
+            "has_conflict": False,
+            "conflict_details": None,
+        })
+
+    events.sort(key=lambda x: x.get("sort_key") or "9999-99-99")
+    final_events = detect_date_conflicts(events)
+    return {
+        "events": final_events,
+        "conflict_count": sum(1 for e in final_events if e.get("has_conflict")),
+        "method": "canonical_intelligence",
+    }

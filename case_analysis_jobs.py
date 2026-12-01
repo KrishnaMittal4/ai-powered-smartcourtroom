@@ -119,17 +119,33 @@ def _update_job(job_id: str, **updates) -> None:
 
 
 def start(user_id: str, case_id: str, fn: Callable) -> dict:
-    """Start a background Case Intelligence job.
+    """Start a background Case Intelligence job (deduplicates active jobs per case).
 
     fn(progress_callback) is called in a thread pool.
     progress_callback(stage, message=None) updates job state in real-time.
     """
+    u_str, c_str = str(user_id), str(case_id)
+    with _lock:
+        # Prevent duplicate concurrent jobs for the same user + case
+        for existing in _in_memory_jobs.values():
+            if (
+                existing.get("user_id") == u_str
+                and existing.get("case_id") == c_str
+                and existing.get("status") in {"queued", "processing"}
+            ):
+                logger.info(
+                    "case_analysis_deduplicated",
+                    extra={"event_type": "case_analysis_deduplicated", "job_id": existing["job_id"], "case_id": c_str},
+                )
+                return {**{k: v for k, v in existing.items() if k not in {"user_id", "result"}}, "deduplicated": True}
+
     job_id = uuid.uuid4().hex
+    started_monotonic = time.monotonic()
     si = _stage_info("queued")
     job = {
         "job_id": job_id,
-        "user_id": str(user_id),
-        "case_id": str(case_id),
+        "user_id": u_str,
+        "case_id": c_str,
         "status": "queued",
         **si,
         "message": si["stage_label"],
@@ -142,6 +158,11 @@ def start(user_id: str, case_id: str, fn: Callable) -> dict:
     with _lock:
         _in_memory_jobs[job_id] = job
     _save_to_redis(job)
+
+    logger.info(
+        "case_analysis_started",
+        extra={"event_type": "case_analysis_started", "job_id": job_id, "case_id": c_str, "stage": "queued"},
+    )
 
     def progress(stage: str, message: Optional[str] = None) -> None:
         si = _stage_info(stage, message)
@@ -164,7 +185,11 @@ def start(user_id: str, case_id: str, fn: Callable) -> dict:
                 message="Case Intelligence ready",
                 result=result,
             )
-            logger.info("Case analysis job completed: job_id=%s case_id=%s", job_id, case_id)
+            elapsed_ms = round((time.monotonic() - started_monotonic) * 1000, 1)
+            logger.info(
+                "job_completed",
+                extra={"event_type": "job_completed", "job_id": job_id, "case_id": c_str, "stage": "completed", "elapsed_ms": elapsed_ms},
+            )
         except Exception as exc:
             detail = getattr(exc, "detail", None)
             if isinstance(detail, dict):
@@ -184,9 +209,10 @@ def start(user_id: str, case_id: str, fn: Callable) -> dict:
                 message=message,
                 error={"code": code, "message": message, "retryable": retryable},
             )
+            elapsed_ms = round((time.monotonic() - started_monotonic) * 1000, 1)
             logger.warning(
-                "Case analysis job failed: job_id=%s case_id=%s code=%s retryable=%s",
-                job_id, case_id, code, retryable
+                "case_analysis_failed",
+                extra={"event_type": "case_analysis_failed", "job_id": job_id, "case_id": c_str, "stage": "failed", "elapsed_ms": elapsed_ms, "error_code": code},
             )
 
     _executor.submit(runner)

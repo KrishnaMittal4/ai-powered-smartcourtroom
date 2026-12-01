@@ -20,25 +20,48 @@ const EVENT_BADGES = {
   other: { label: 'Milestone', color: '#64748b', bg: 'rgba(100, 116, 139, 0.12)', icon: '📌' },
 }
 
-export default function CaseTimeline({ caseId, timelineData: propTimelineData, onOpenDocument, loading: propLoading = false }) {
+export default function CaseTimeline({
+  caseId,
+  timelineData: propTimelineData,
+  onOpenDocument,
+  loading: propLoading = false,
+  intelStatus = 'ready',
+  intelUpdated = null,
+  intelError = '',
+  analyzing = false,
+  analysisProgress = null,
+  onAnalyze,
+}) {
   const [internalTimelineData, setInternalTimelineData] = useState(null)
   const [internalLoading, setInternalLoading] = useState(false)
+  const [fetchError, setFetchError] = useState('')
   const [filter, setFilter] = useState('ALL')
   const [isAscending, setIsAscending] = useState(true)
   const [selectedEvent, setSelectedEvent] = useState(null)
 
   useEffect(() => {
-    if (caseId && !propTimelineData) {
-      setInternalLoading(true)
-      apiFetch(`${API_BASE}/cases/${caseId}/timeline`)
-        .then((res) => res.json())
-        .then((data) => {
+    if (!caseId || propTimelineData || analyzing) return
+    const ctrl = new AbortController()
+    setInternalLoading(true)
+    setFetchError('')
+    apiFetch(`${API_BASE}/cases/${caseId}/timeline`, { signal: ctrl.signal })
+      .then(async (res) => {
+        const data = await res.json().catch(() => ({}))
+        if (!res.ok) throw new Error(data.detail || `Failed to load Timeline (${res.status})`)
+        if (!ctrl.signal.aborted) {
           setInternalTimelineData(data.timeline || data)
-        })
-        .catch((err) => console.warn('Failed to load timeline:', err))
-        .finally(() => setInternalLoading(false))
-    }
-  }, [caseId, propTimelineData])
+        }
+      })
+      .catch((err) => {
+        if (err?.name !== 'AbortError' && !ctrl.signal.aborted) {
+          setFetchError(err.message || 'Could not load Case Timeline.')
+        }
+      })
+      .finally(() => {
+        if (!ctrl.signal.aborted) setInternalLoading(false)
+      })
+    return () => ctrl.abort()
+  }, [caseId, propTimelineData, analyzing, intelUpdated, intelStatus])
 
   const timelineData = propTimelineData || internalTimelineData
   const loading = propLoading || internalLoading
@@ -64,12 +87,32 @@ export default function CaseTimeline({ caseId, timelineData: propTimelineData, o
     return list
   }, [rawEvents, filter, isAscending])
 
-  if (loading) {
+  if (analyzing || loading) {
     return (
       <div className="timeline-loading">
         <div className="graph-spinner" />
-        <p>Extracting Chronological Case Timeline…</p>
-        <small>Scanning procedural dates, police filings, notices and detecting date discrepancies</small>
+        <p>{analysisProgress?.stage_label || 'Loading Chronological Case Timeline…'}</p>
+        <small>
+          {analysisProgress?.progress_pct != null
+            ? `Case Intelligence progress: ${analysisProgress.progress_pct}%`
+            : 'Synchronizing procedural dates, filings, and conflict flags'}
+        </small>
+      </div>
+    )
+  }
+
+  const activeError = intelError || fetchError
+  if (activeError && rawEvents.length === 0) {
+    return (
+      <div className="empty-graph-state">
+        <span className="empty-icon">⚠️</span>
+        <h3>Timeline Extraction Failed</h3>
+        <p>{activeError}</p>
+        {onAnalyze && (
+          <button type="button" className="btn-primary" onClick={onAnalyze} style={{ marginTop: '12px' }}>
+            ↻ Retry Analysis
+          </button>
+        )}
       </div>
     )
   }
@@ -79,7 +122,12 @@ export default function CaseTimeline({ caseId, timelineData: propTimelineData, o
       <div className="empty-graph-state">
         <span className="empty-icon">📅</span>
         <h3>No Timeline Milestones Extracted</h3>
-        <p>Upload case documents or re-analyze the case to generate the chronological event timeline.</p>
+        <p>Upload case documents or run Case Intelligence to generate the chronological event timeline.</p>
+        {onAnalyze && (
+          <button type="button" className="btn-primary" onClick={onAnalyze} style={{ marginTop: '12px' }}>
+            {intelStatus === 'missing' ? '✦ Analyze Case' : '↻ Retry Analysis'}
+          </button>
+        )}
       </div>
     )
   }

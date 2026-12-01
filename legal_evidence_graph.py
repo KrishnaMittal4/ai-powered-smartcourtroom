@@ -311,3 +311,165 @@ Extract between 6 to 25 essential nodes and their genuine relationships.
     except Exception as exc:
         logger.error(f"LLM evidence graph extraction failed: {exc}", exc_info=True)
         return heuristic_extract_graph(records)
+
+
+def build_evidence_graph_from_intelligence(intelligence: Dict[str, Any]) -> Dict[str, Any]:
+    """Deterministically convert canonical Case Intelligence into a validated Evidence Graph.
+
+    Zero extra LLM calls. Preserves provenance (document_id, source_document, page,
+    passage, confidence) and guarantees every edge references existing node IDs.
+    """
+    if not isinstance(intelligence, dict):
+        return {"nodes": [], "edges": [], "summary": {"total_nodes": 0, "total_edges": 0, "extraction_method": "canonical_intelligence"}}
+
+    nodes: List[Dict[str, Any]] = []
+    edges: List[Dict[str, Any]] = []
+    node_keys: Dict[tuple, str] = {}
+    edge_keys: set = set()
+
+    def add_node(label: str, ntype: str, source_doc: Any = None, page: Any = None, passage: str = "", conf: float = 0.9) -> Optional[str]:
+        clean_label = str(label or "").strip()
+        if not clean_label:
+            return None
+        t = ntype if ntype in NODE_TYPES else "fact"
+        key = (t, clean_label.lower()[:90])
+        if key in node_keys:
+            return node_keys[key]
+        nid = f"n_{len(nodes) + 1}"
+        node_keys[key] = nid
+        doc_name = str(source_doc or "Case Record")
+        try:
+            pg = int(page) if page not in (None, "", "?") else 1
+        except (TypeError, ValueError):
+            pg = 1
+        nodes.append({
+            "id": nid,
+            "label": clean_label[:100],
+            "type": t,
+            "source_document": doc_name,
+            "source_file": doc_name,
+            "page": pg,
+            "passage": _clean_text_snippet(passage or clean_label),
+            "document_id": doc_name,
+            "confidence": float(max(0.1, min(1.0, conf))),
+        })
+        return nid
+
+    def add_edge(src: Optional[str], tgt: Optional[str], rel: str, explanation: str = "", conf: float = 0.85) -> None:
+        if not src or not tgt or src == tgt:
+            return
+        r = rel.upper() if rel.upper() in RELATIONSHIP_TYPES else "RELATED_TO"
+        ek = (src, tgt, r)
+        if ek in edge_keys:
+            return
+        edge_keys.add(ek)
+        edges.append({
+            "id": f"e_{len(edges) + 1}",
+            "source": src,
+            "target": tgt,
+            "relationship": r,
+            "confidence": float(max(0.1, min(1.0, conf))),
+            "explanation": str(explanation or f"{r.replace('_', ' ').title()}")[:220],
+        })
+
+    # 1. Legal Issues
+    issue_ids: List[str] = []
+    for iss in intelligence.get("legal_issues") or []:
+        if isinstance(iss, dict):
+            nid = add_node(iss.get("issue") or iss.get("title"), "issue", iss.get("source_file"), iss.get("page"), iss.get("basis") or iss.get("issue") or "", 0.92)
+            if nid:
+                issue_ids.append(nid)
+                if iss.get("basis"):
+                    sid = add_node(str(iss["basis"])[:80], "statute", iss.get("source_file"), iss.get("page"), str(iss["basis"]), 0.9)
+                    add_edge(nid, sid, "CITES", f"Issue relies on {iss['basis']}", 0.9)
+        elif isinstance(iss, str):
+            nid = add_node(iss, "issue", None, None, iss, 0.88)
+            if nid:
+                issue_ids.append(nid)
+
+    primary_issue = issue_ids[0] if issue_ids else None
+
+    # 2. Parties
+    party_ids: Dict[str, str] = {}
+    for p in intelligence.get("parties") or []:
+        if isinstance(p, dict):
+            name = p.get("name") or p.get("party")
+            role = p.get("role")
+            label = f"{name} ({role})" if name and role else (name or role)
+            nid = add_node(label, "party", p.get("source_file"), p.get("page"), label or "", 0.92)
+            if nid and name:
+                party_ids[str(name).lower()] = nid
+
+    # 3. Statutory Provisions
+    for st in intelligence.get("statutes") or []:
+        if isinstance(st, dict):
+            prov = st.get("provision") or st.get("section") or st.get("statute")
+            sid = add_node(prov, "statute", st.get("source_file"), st.get("page"), st.get("context") or str(prov), 0.93)
+            if sid and primary_issue:
+                add_edge(primary_issue, sid, "CITES", st.get("context") or f"Applies {prov}", 0.88)
+        elif isinstance(st, str):
+            sid = add_node(st, "statute", None, None, st, 0.9)
+            if sid and primary_issue:
+                add_edge(primary_issue, sid, "CITES", f"Applies {st}", 0.85)
+
+    # 4. Evidence Items
+    for ev in intelligence.get("evidence") or []:
+        if not isinstance(ev, dict):
+            continue
+        ev_type = "witness" if ev.get("type") == "testimonial" else "evidence"
+        eid = add_node(ev.get("label") or ev.get("summary"), ev_type, ev.get("source_file"), ev.get("page"), ev.get("summary") or "", 0.9)
+        if eid and primary_issue:
+            supports = str(ev.get("supports") or "unknown").lower()
+            rel = "SUPPORTS" if supports in {"prosecution", "petitioner", "plaintiff", "complainant"} else ("REBUTS" if supports in {"defence", "defense", "respondent", "accused"} else "RELATED_TO")
+            add_edge(eid, primary_issue, rel, ev.get("summary") or f"Evidence ({supports})", 0.86)
+
+    # 5. Material Facts
+    for f in (intelligence.get("important_facts") or [])[:10]:
+        if isinstance(f, dict):
+            fid = add_node(f.get("fact") or f.get("description"), "fact", f.get("source_file"), f.get("page"), f.get("fact") or "", 0.88)
+            if fid and primary_issue:
+                add_edge(fid, primary_issue, "SUPPORTS", "Material fact in record", 0.82)
+        elif isinstance(f, str):
+            fid = add_node(f, "fact", None, None, f, 0.85)
+            if fid and primary_issue:
+                add_edge(fid, primary_issue, "SUPPORTS", "Material fact in record", 0.8)
+
+    # 6. Claims
+    for cl in intelligence.get("claims") or []:
+        if isinstance(cl, dict):
+            cid = add_node(cl.get("claim") or cl.get("topic"), "claim", cl.get("source_file"), cl.get("page"), cl.get("claim") or "", 0.88)
+            if cid and primary_issue:
+                add_edge(cid, primary_issue, "DEPENDS_ON", f"Claim regarding {cl.get('topic') or 'dispute'}", 0.84)
+
+    # 7. Contradictions -> CONTRADICTS edges
+    for c in intelligence.get("contradictions") or []:
+        if not isinstance(c, dict):
+            continue
+        a_id = add_node(c.get("statement_a") or f"Assertion A: {c.get('issue')}", "claim", c.get("source_a"), c.get("page_a"), c.get("statement_a") or "", 0.86)
+        b_id = add_node(c.get("statement_b") or f"Assertion B: {c.get('issue')}", "counterclaim", c.get("source_b"), c.get("page_b"), c.get("statement_b") or "", 0.86)
+        if a_id and b_id:
+            add_edge(a_id, b_id, "CONTRADICTS", c.get("explanation") or c.get("issue") or "Conflicting assertions", 0.9)
+
+    # 8. Timeline Milestones
+    for ev in (intelligence.get("timeline") or [])[:8]:
+        if isinstance(ev, dict):
+            dt = ev.get("date") or ""
+            lbl = f"{dt}: {ev.get('event')}" if dt else ev.get("event")
+            tid = add_node(lbl, "date_event", ev.get("source_file"), ev.get("page"), ev.get("event") or "", 0.87)
+            if tid and primary_issue:
+                add_edge(tid, primary_issue, "RELATED_TO", "Chronological milestone", 0.8)
+
+    # Validate edge integrity: never allow edges pointing to nonexistent nodes
+    valid_ids = {n["id"] for n in nodes}
+    clean_edges = [e for e in edges if e["source"] in valid_ids and e["target"] in valid_ids and e["source"] != e["target"]]
+
+    return {
+        "nodes": nodes,
+        "edges": clean_edges,
+        "summary": {
+            "total_nodes": len(nodes),
+            "total_edges": len(clean_edges),
+            "node_types": sorted(set(n["type"] for n in nodes)),
+            "extraction_method": "canonical_intelligence",
+        },
+    }
