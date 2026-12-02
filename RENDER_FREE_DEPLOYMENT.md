@@ -1,13 +1,5 @@
-# LEXAI - Render Free deployment
+# LEXAI - Render Free deployment.
 
-This profile is intended for a college/demo deployment with limited RAM and ephemeral storage.
-
-## What is disabled
-- 848-judgment research corpus and its FAISS/BM25 indexes
-- RAG Lab / developer tools
-- Resident Cross-Encoder reranker
-
-## What remains enabled
 - Private Case PDF upload and OCR
 - Per-user/per-case private FAISS + BM25 hybrid retrieval
 - Lazy MiniLM loading on first private RAG use
