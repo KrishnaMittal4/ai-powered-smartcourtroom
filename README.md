@@ -294,15 +294,6 @@ Developer > RAG Inspector now evaluates unique judgments rather than duplicate c
 ## RAG 1000-question benchmark update
 RAG Lab can now generate a reproducible 1000-question offline retrieval benchmark directly from the judgment records loaded by the local FAISS index (`GET /rag/benchmark/generate`). Generated items are grounded in real indexed passages and source judgments, carry category/difficulty metadata, graded relevance, and are explicitly marked `needs_human_review` before academic reporting. Evaluation now reports Hit@K, Precision@K, Recall@K, MRR, nDCG@K and independently measured stage latency. Normal Advocate Research settings are unchanged.
 
-## Benchmark Runner (progress/cancel/cache)
-The offline 1000-question RAG benchmark now runs as a background job. RAG Lab shows real backend progress, elapsed time, ETA, current retrieval stage, and cache hits. The run can be cancelled safely; completed per-question retrieval results remain cached in memory and are reused when the same benchmark/settings are run again. Changing retrieval settings creates different cache keys. No Groq/Gemini calls are used by this runner.
-
-## RAG Evaluation V3
-
-RAG Lab now uses canonical exact ground-truth resolution after filename normalization. Fuzzy aliases no longer expand a single labelled judgment into unrelated relevant judgments. Multiple relevance is counted only when explicitly labelled in the benchmark.
-
-The offline benchmark compares six pipelines on the same questions: FAISS only, BM25 only, Legacy RRF, Legacy Full reranked, Improved weighted fusion, and Improved Full RAG. Improved evaluation defaults use dense weight 1.0, BM25 weight 1.35, five sparse-rescue judgments, and rerank stability 0.25. Exports include `evaluator_version`, strategy names, Hit@1, Hit@K, Precision@K, Recall@K, MRR, nDCG@K, latency, and the experiment settings.
-
 ## Optional scanned-PDF OCR fallback
 LEXAI keeps native PDF text extraction as the default. Pages with too little/poor text are OCR-processed individually and merged back at the original page number before the existing cleaning/chunking/RAG pipeline. Judgment uploads and Private Case PDFs share this extractor. Set `OCR_ENABLED=false` to disable it. OCR requires `pytesseract`, `Pillow`, PyMuPDF, and a system Tesseract installation; missing OCR support does not prevent native-text PDFs from working.
 
