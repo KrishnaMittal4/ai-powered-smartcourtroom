@@ -357,10 +357,10 @@ LEXAI now uses a shared provider router instead of relying on Groq for every AI 
 Configure both `GEMINI_API_KEY` and `GROQ_API_KEY` for best resilience. Either provider can keep Moot Court available if the other is unavailable. Model IDs and token budgets are configurable in `.env`.
 
 ## Production persistence (Supabase)
-The Render-Free build can use persistent Supabase PostgreSQL + private Storage without deploying the 848-judgment research corpus. Run `supabase/schema.sql`, keep the `lexai-private` bucket private, set `LEXAI_STORAGE_BACKEND=supabase`, and configure the backend-only Supabase Secret/service-role key in Render. See `SUPABASE_DEPLOYMENT.md`.
+The Render-Free build uses persistent Supabase PostgreSQL + private Storage (`lexai-private` bucket) for Private Case Workspace. Run `supabase/schema.sql`, set `LEXAI_STORAGE_BACKEND=supabase`, and configure the backend-only Supabase Secret/service-role key in Render. See `SUPABASE_DEPLOYMENT.md`.
 
 ## Private Evidence Verification
-Private Case Q&A now verifies generated claims against retrieved uploaded-document passages. It reports source filename/page, case-document role, allegation/testimony/direct-evidence attribution, multi-document corroboration, conservative contradiction signals, and evidence strength. Judgment Q&A retains the existing judgment citation/attribution verification policy. Production can run with the global 848-judgment corpus disabled; private evidence verification remains available.
+Private Case Q&A verifies generated claims against retrieved uploaded-document passages. It reports source filename/page, case-document role, allegation/testimony/direct-evidence attribution, multi-document corroboration, conservative contradiction signals, and evidence strength.
 
 ## Production Case Intelligence reliability
 Analyze Case uses a short 202 job-start request plus status polling. Existing cached analysis is preserved until a replacement analysis completes. The public `/` and `/health` endpoints are safe for Render probes, and production UI avoids global `/documents` when the research corpus is disabled.
@@ -464,3 +464,62 @@ All derived Case Intelligence views share **one canonical Case Intelligence anal
 This software, source code, UI/UX design, documentation, and associated brand assets are the intellectual property of **Krishna Mittal**.
 
 All rights are reserved. No part of this repository, application, website, or codebase may be copied, reproduced, distributed, modified, mirrored, hosted, published, reverse engineered, decompiled, or transmitted in any form or by any means (electronic, mechanical, recording, or otherwise) without prior explicit written permission from the copyright holder.
+
+
+## Legal Retrieval & RAG Evaluation Results
+
+The isolated Research & Evaluation Framework (`evaluation_framework/`, `frontend/src/components/ResearchEvaluationDashboard.jsx`) evaluates SmartCourtroom's retrieval pipeline on **50 post-2020 Indian Supreme Court judgments** (`1,434` pages, `3,807` chunks, `250` queries across 5 categories: `exact_section`, `legal_terminology`, `case_factual`, `semantic_paraphrase`, `multi_concept`).
+
+### Production BGE + CrossEncoder Verification (10-Judgment, 945-Chunk, 50-Query Subset)
+| Method | P@5 | R@5 | MRR | nDCG@5 | P95 Latency (ms) |
+|---|---:|---:|---:|---:|---:|
+| **BM25** (`BM25Okapi`) | 0.0560 | 0.2800 | 0.2129 | 0.2193 | 12.68 |
+| **FAISS** (`BAAI/bge-base-en-v1.5`, 768-dim) | 0.0560 | 0.2800 | 0.2044 | 0.2194 | 110.26 |
+| **Hybrid RRF** (`BM25 + BGE-FAISS`) | 0.0640 | 0.3200 | 0.2354 | 0.2479 | 114.47 |
+| **Hybrid + Reranker** (`BAAI/bge-reranker-base`) | **0.0800** | **0.4000** | **0.2621** | **0.2913** | 13,763.89 |
+
+Full reports and raw CSV/JSON exports are stored in `evaluation_data/results/` and [SMARTCOURTROOM_EVALUATION_REPORT.md](SMARTCOURTROOM_EVALUATION_REPORT.md).
+
+## System Architecture & Workflow Diagrams
+
+### 1. Private Case Workspace & Background Case Intelligence
+```mermaid
+flowchart TD
+    A["User Uploads Case PDF"] --> B["Supabase Storage (lexai-private, RLS)"]
+    B --> C["POST /cases/{id}/analyze -> 202 job_id"]
+    C --> D["Background Job (case_analysis_jobs.py)"]
+    D --> E["PyMuPDF / OCR Extraction + Cleaning"]
+    E --> F["Chunking (180 words, 40 overlap) + SHA-256 Fingerprint"]
+    F --> G["BM25 + FAISS Index"]
+    G --> H["Single Canonical Case Intelligence Synthesis (Groq / Gemini)"]
+    H --> I["JSON Validation + Supabase Persistence"]
+    I --> J["Evidence & Claim Graph"]
+    I --> K["Timeline & Date Conflicts"]
+    I --> L["Contradiction Detection"]
+    I --> M["Case Brief & BNS-IPC Lens"]
+```
+
+### 2. Hybrid Retrieval & Citation Verification Pipeline
+```mermaid
+flowchart LR
+    Q["User Query"] --> R["Query Rewrite"]
+    R --> B["BM25Okapi (Lexical)"]
+    R --> F["FAISS (BAAI/bge-base-en-v1.5)"]
+    B --> RRF["Reciprocal Rank Fusion (RRF)"]
+    F --> RRF
+    RRF --> CE["Cross-Encoder Reranker (BAAI/bge-reranker-base)"]
+    CE --> LLM["Groq / Gemini Answer Generation"]
+    LLM --> VER["Citation & Evidence Verification"]
+    VER --> UI["Frontend / PWA"]
+```
+
+### 3. Research & Evaluation Framework (Isolated Public Benchmark)
+```mermaid
+flowchart LR
+    P["50 Post-2020 SC Judgments (AWS Open Data)"] --> CM["corpus_manager.py (20% Dev / 80% Test)"]
+    CM --> QG["query_generator.py (250 Queries, 5 Categories)"]
+    QG --> RET["retrievers.py (BM25, FAISS, Hybrid RRF, Reranker)"]
+    RET --> MET["metrics.py (P@K, R@K, MRR, MAP, nDCG@K, Latency)"]
+    MET --> REP["SMARTCOURTROOM_EVALUATION_REPORT.md + CSV/JSON Exports"]
+    REP --> DASH["ResearchEvaluationDashboard.jsx"]
+```

@@ -1,0 +1,219 @@
+{
+  "counts": {
+    "bm25_win_faiss_loss": 19,
+    "faiss_win_bm25_loss": 0,
+    "hybrid_win_both_loss": 2,
+    "reranker_improved": 0,
+    "reranker_hurt": 44,
+    "high_latency": 0
+  },
+  "examples": {
+    "bm25_win_faiss_loss": [
+      {
+        "query_id": "q_bm_513441089b8a_case_2",
+        "query": "What material facts or evidence were recorded in The Patna Municipal Corporation vs M/S Tribro Ad Bureau?",
+        "query_type": "case_factual",
+        "bm25_mrr": 0.5,
+        "faiss_mrr": 0.0,
+        "hybrid_rrf_mrr": 0.3333,
+        "hybrid_reranked_mrr": 0.0
+      },
+      {
+        "query_id": "q_bm_714bbb61bc60_exac_0",
+        "query": "Where does Mafabhai Motibhai Sagar vs State Of Gujarat discuss Section 302?",
+        "query_type": "exact_section",
+        "bm25_mrr": 0.5,
+        "faiss_mrr": 0.0,
+        "hybrid_rrf_mrr": 0.2,
+        "hybrid_reranked_mrr": 0.0
+      },
+      {
+        "query_id": "q_bm_76d774960f74_exac_0",
+        "query": "Where does State Of Madhya Pradesh vs Ramji Lal Sharma discuss Section 3(2)?",
+        "query_type": "exact_section",
+        "bm25_mrr": 0.5,
+        "faiss_mrr": 0.0,
+        "hybrid_rrf_mrr": 0.1667,
+        "hybrid_reranked_mrr": 0.0
+      },
+      {
+        "query_id": "q_bm_8fce8bf648ea_case_2",
+        "query": "What material facts or evidence were recorded in Shyam Narayan Ram vs State Of Uttar Pradesh And Anr. Etc. Crminal Appeal No(S). 4287-4289 Of 2024 21 October 2024?",
+        "query_type": "case_factual",
+        "bm25_mrr": 1.0,
+        "faiss_mrr": 0.0,
+        "hybrid_rrf_mrr": 0.3333,
+        "hybrid_reranked_mrr": 0.0
+      },
+      {
+        "query_id": "q_bm_95bac42de187_case_2",
+        "query": "What material facts or evidence were recorded in Atul Kumar vs The Chairman (Joint Seat Allocation Authority)?",
+        "query_type": "case_factual",
+        "bm25_mrr": 1.0,
+        "faiss_mrr": 0.0,
+        "hybrid_rrf_mrr": 0.5,
+        "hybrid_reranked_mrr": 0.0
+      },
+      {
+        "query_id": "q_bm_97de53f3f73a_exac_0",
+        "query": "Where does Nipun Aneja vs State Of Uttar Pradesh discuss section 306?",
+        "query_type": "exact_section",
+        "bm25_mrr": 0.5,
+        "faiss_mrr": 0.0,
+        "hybrid_rrf_mrr": 0.3333,
+        "hybrid_reranked_mrr": 0.0
+      },
+      {
+        "query_id": "q_bm_980479333fd7_exac_0",
+        "query": "Where does Sonal Gupta vs Registrar General, Rajasthan High Court Jodhpur discuss the relevant statutory provision?",
+        "query_type": "exact_section",
+        "bm25_mrr": 0.5,
+        "faiss_mrr": 0.0,
+        "hybrid_rrf_mrr": 0.3333,
+        "hybrid_reranked_mrr": 0.0
+      },
+      {
+        "query_id": "q_bm_980479333fd7_lega_1",
+        "query": "Find discussion relating to prima facie in Sonal Gupta vs Registrar General, Rajasthan High Court Jodhpur.",
+        "query_type": "legal_terminology",
+        "bm25_mrr": 1.0,
+        "faiss_mrr": 0.0,
+        "hybrid_rrf_mrr": 0.5,
+        "hybrid_reranked_mrr": 0.0
+      },
+      {
+        "query_id": "q_bm_a0515e224941_exac_0",
+        "query": "Where does Rabbu @ Sarvesh vs The State Of Madhya Pradesh discuss Section 450?",
+        "query_type": "exact_section",
+        "bm25_mrr": 1.0,
+        "faiss_mrr": 0.0,
+        "hybrid_rrf_mrr": 0.25,
+        "hybrid_reranked_mrr": 0.0
+      },
+      {
+        "query_id": "q_bm_ad7f20c49577_exac_0",
+        "query": "Where does Central Warehousing Corporation vs M/S Sidhartha Tiles And Sanitary Pvt. Ltd. discuss Section 11(6) of the Act?",
+        "query_type": "exact_section",
+        "bm25_mrr": 0.5,
+        "faiss_mrr": 0.0,
+        "hybrid_rrf_mrr": 0.1667,
+        "hybrid_reranked_mrr": 0.0
+      }
+    ],
+    "faiss_win_bm25_loss": [],
+    "hybrid_win_both_loss": [
+      {
+        "query_id": "q_bm_9bac1b63ed6f_exac_0",
+        "query": "Where does Shashi Bhushan Prasad Singh vs The State Of Bihar discuss the relevant statutory provision?",
+        "query_type": "exact_section",
+        "bm25_mrr": 0.1,
+        "faiss_mrr": 0.0,
+        "hybrid_rrf_mrr": 0.3333,
+        "hybrid_reranked_mrr": 0.0
+      },
+      {
+        "query_id": "q_bm_f6afe8e56e51_case_2",
+        "query": "What material facts or evidence were recorded in Uma vs The State Rep. By The Deputy Superintendent Of Police?",
+        "query_type": "case_factual",
+        "bm25_mrr": 0.3333,
+        "faiss_mrr": 0.0,
+        "hybrid_rrf_mrr": 1.0,
+        "hybrid_reranked_mrr": 0.0
+      }
+    ],
+    "reranker_improved": [],
+    "reranker_hurt": [
+      {
+        "query_id": "q_bm_480ed9e44217_exac_0",
+        "query": "Where does Idbi Bank Ltd. vs Ramswaroop Daliya discuss the relevant statutory provision?",
+        "query_type": "exact_section",
+        "bm25_mrr": 0.3333,
+        "faiss_mrr": 0.0,
+        "hybrid_rrf_mrr": 0.1,
+        "hybrid_reranked_mrr": 0.0
+      },
+      {
+        "query_id": "q_bm_4cb71792784f_lega_1",
+        "query": "Find discussion relating to benefit of doubt in The State Of Madhya Pradesh vs Ramjan Khan.",
+        "query_type": "legal_terminology",
+        "bm25_mrr": 0.25,
+        "faiss_mrr": 0.0,
+        "hybrid_rrf_mrr": 0.1111,
+        "hybrid_reranked_mrr": 0.0
+      },
+      {
+        "query_id": "q_bm_4ebefe48fd04_mult_4",
+        "query": "Find passages in Fuleshwar Gope vs Union Of India discussing Section 17 in relation to mens rea.",
+        "query_type": "multi_concept",
+        "bm25_mrr": 0.2,
+        "faiss_mrr": 0.0,
+        "hybrid_rrf_mrr": 0.1,
+        "hybrid_reranked_mrr": 0.0
+      },
+      {
+        "query_id": "q_bm_513441089b8a_case_2",
+        "query": "What material facts or evidence were recorded in The Patna Municipal Corporation vs M/S Tribro Ad Bureau?",
+        "query_type": "case_factual",
+        "bm25_mrr": 0.5,
+        "faiss_mrr": 0.0,
+        "hybrid_rrf_mrr": 0.3333,
+        "hybrid_reranked_mrr": 0.0
+      },
+      {
+        "query_id": "q_bm_51b08cef6305_case_2",
+        "query": "What material facts or evidence were recorded in V. Senthil Balaji vs The Deputy Director, Directorate Of Enforcement?",
+        "query_type": "case_factual",
+        "bm25_mrr": 0.25,
+        "faiss_mrr": 0.0,
+        "hybrid_rrf_mrr": 0.1111,
+        "hybrid_reranked_mrr": 0.0
+      },
+      {
+        "query_id": "q_bm_645b618438a0_case_2",
+        "query": "What material facts or evidence were recorded in K. Vadivel vs K. Shanthi?",
+        "query_type": "case_factual",
+        "bm25_mrr": 0.3333,
+        "faiss_mrr": 0.0,
+        "hybrid_rrf_mrr": 0.1429,
+        "hybrid_reranked_mrr": 0.0
+      },
+      {
+        "query_id": "q_bm_714bbb61bc60_exac_0",
+        "query": "Where does Mafabhai Motibhai Sagar vs State Of Gujarat discuss Section 302?",
+        "query_type": "exact_section",
+        "bm25_mrr": 0.5,
+        "faiss_mrr": 0.0,
+        "hybrid_rrf_mrr": 0.2,
+        "hybrid_reranked_mrr": 0.0
+      },
+      {
+        "query_id": "q_bm_76d774960f74_exac_0",
+        "query": "Where does State Of Madhya Pradesh vs Ramji Lal Sharma discuss Section 3(2)?",
+        "query_type": "exact_section",
+        "bm25_mrr": 0.5,
+        "faiss_mrr": 0.0,
+        "hybrid_rrf_mrr": 0.1667,
+        "hybrid_reranked_mrr": 0.0
+      },
+      {
+        "query_id": "q_bm_76d774960f74_case_2",
+        "query": "What material facts or evidence were recorded in State Of Madhya Pradesh vs Ramji Lal Sharma?",
+        "query_type": "case_factual",
+        "bm25_mrr": 0.3333,
+        "faiss_mrr": 0.0,
+        "hybrid_rrf_mrr": 0.1667,
+        "hybrid_reranked_mrr": 0.0
+      },
+      {
+        "query_id": "q_bm_8fce8bf648ea_exac_0",
+        "query": "Where does Shyam Narayan Ram vs State Of Uttar Pradesh And Anr. Etc. Crminal Appeal No(S). 4287-4289 Of 2024 21 October 2024 discuss Section 294(3)?",
+        "query_type": "exact_section",
+        "bm25_mrr": 0.25,
+        "faiss_mrr": 0.0,
+        "hybrid_rrf_mrr": 0.1,
+        "hybrid_reranked_mrr": 0.0
+      }
+    ],
+    "high_latency": []
+  }
+}

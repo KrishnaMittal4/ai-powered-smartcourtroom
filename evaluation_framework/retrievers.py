@@ -229,3 +229,77 @@ class BenchmarkRetrievalEngine:
         for rank, item in enumerate(candidates[:top_k], start=1):
             item["rank"] = rank
         return candidates[:top_k], (time.perf_counter() - t0) * 1000.0
+
+    def retrieve_conditional_rerank(
+        self,
+        query: str,
+        top_k: int = 10,
+        *,
+        candidate_n: int = 20,
+        batch_size: int = 16,
+        rerank_cache: Optional[Any] = None,
+    ) -> Tuple[List[Dict[str, Any]], float, Dict[str, Any]]:
+        """Conditional reranking using query difficulty, BM25-FAISS agreement, and RRF margin."""
+        from evaluation_framework.router import (
+            classify_query,
+            compute_bm25_faiss_agreement,
+            should_rerank,
+        )
+
+        t0 = time.perf_counter()
+        q_info = classify_query(query)
+        bm25_res, _ = self.retrieve_bm25(query, top_k=5)
+        faiss_res, _ = self.retrieve_faiss(query, top_k=5)
+        agreement = compute_bm25_faiss_agreement(bm25_res, faiss_res, top_k=5)
+
+        candidates, ret_ms = self.retrieve_hybrid_rrf(query, top_k=candidate_n, pool_size=max(40, candidate_n))
+        do_rerank, reason = should_rerank(
+            q_info,
+            agreement,
+            candidates,
+            reranker_available=(self.reranker_model is not None),
+        )
+
+        rerank_ms = 0.0
+        cache_hits = 0
+        if do_rerank and candidates and self.reranker_model is not None:
+            t_rr = time.perf_counter()
+            to_score = []
+            to_score_idxs = []
+            for idx, c in enumerate(candidates):
+                cached = rerank_cache.get(query, c["chunk_id"]) if rerank_cache is not None else None
+                if cached is not None:
+                    c["rerank_score"] = float(cached)
+                    c["score"] = float(cached)
+                    cache_hits += 1
+                else:
+                    to_score.append([query, c["text"]])
+                    to_score_idxs.append(idx)
+
+            if to_score:
+                scores = self.reranker_model.predict(to_score, batch_size=batch_size)
+                new_items = []
+                for idx, s in zip(to_score_idxs, scores):
+                    candidates[idx]["rerank_score"] = float(s)
+                    candidates[idx]["score"] = float(s)
+                    new_items.append((candidates[idx]["chunk_id"], float(s)))
+                if rerank_cache is not None:
+                    rerank_cache.put_many(query, new_items)
+
+            candidates.sort(key=lambda x: x.get("rerank_score", x["score"]), reverse=True)
+            for rank, item in enumerate(candidates[:top_k], start=1):
+                item["rank"] = rank
+            rerank_ms = (time.perf_counter() - t_rr) * 1000.0
+
+        total_ms = (time.perf_counter() - t0) * 1000.0
+        obs = {
+            "query_category": q_info["query_type"],
+            "difficulty": q_info["difficulty"],
+            "agreement": agreement,
+            "reranker_executed": bool(do_rerank and self.reranker_model is not None),
+            "rerank_reason": reason,
+            "retrieval_latency_ms": round(ret_ms, 2),
+            "reranker_latency_ms": round(rerank_ms, 2),
+            "cache_hits": cache_hits,
+        }
+        return candidates[:top_k], total_ms, obs
