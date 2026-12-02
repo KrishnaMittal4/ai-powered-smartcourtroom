@@ -183,30 +183,6 @@ The badge on each cited case is **not** a verified citator result unless marked 
 
 Set `GROQ_API_KEY`, `GEMINI_API_KEY`, `ADMIN_API_KEY`, and `CORS_ORIGINS` (your exact Vercel domain) in the Render dashboard. Deploy the frontend to Vercel with `VITE_API_BASE` set to the Render URL.
 
-## Configuration reference
-
-| Variable | Default | Purpose |
-|---|---|---|
-| `GROQ_API_KEY` | required | Primary LLM inference (answering, citations) |
-| `GEMINI_API_KEY` | unset | Secondary citation verifier, Moot Court judicial bench, and cloud embeddings |
-| `LEXAI_RENDER_FREE_MODE` | `false` | Enable Gemini cloud embeddings and compact memory profile for free hosting tiers |
-| `GEMINI_EMBEDDING` | `false` | Force `gemini-embedding-001` cloud embeddings instead of local MiniLM |
-| `GEMINI_VERIFY_MODEL` | `gemini-3.5-flash-lite` | Model ID for citation support verification |
-| `GEMINI_REASONING_MODEL` | `gemini-3.8-flash` | Model ID for Moot Court judge / case intelligence |
-| `INDEX_DIR` / `JUDGMENTS_DIR` | `index_store` / `judgments` | Index and PDF locations |
-| `MIN_RETRIEVAL_SCORE` | 0.54 | Refuse below this best-chunk cosine score |
-| `WEAK_RETRIEVAL_SCORE` | 0.55 | Flag weak matches below this |
-| `RERANK_MIN_SCORE`, `RERANK_GATE_BELOW` | unset, 0.62 | Optional second refusal gate (see above) |
-| `ALLOW_STATUTORY_FALLBACK` | 0 | Allow ungrounded general-law overview (disclaimed) |
-| `ADMIN_API_KEY` | unset | Required `X-Admin-Key` for upload/delete/feedback listing; unset = those routes return 403 |
-| `RATE_LIMIT_PER_MIN` / `_PER_DAY` / `_GLOBAL_PER_MIN` | 6 / 100 / 12 | Limits on routes that call Groq |
-| `TRUST_PROXY_HOPS` | 1 | Trusted proxies for `X-Forwarded-For` (Render = 1) |
-| `CORS_ORIGINS` | localhost + `*.vercel.app` | When set, only these origins are allowed |
-| `MAX_UPLOAD_FILES` / `MAX_UPLOAD_MB` | 20 / 30 | Upload caps |
-
-Notes: Groq limits apply per organization, not per key. Rate limits are in memory and
-assume one worker process, as in `render.yaml`.
-
 ## Maintenance scripts
 
 | Script | Purpose |
