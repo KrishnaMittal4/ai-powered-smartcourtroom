@@ -69,3 +69,4 @@ supabase/.temp/
 !.env.production.example
 !frontend/.env.development.example
 !frontend/.env.production.example
+.venv-eval/
