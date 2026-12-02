@@ -41,6 +41,18 @@ class TestMetrics(unittest.TestCase):
         self.assertGreater(average_precision(retrieved, relevant), 0.4)
         self.assertGreater(ndcg_at_k(retrieved, relevant, 5), 0.5)
 
+    def test_metric_invariants_with_duplicate_doc_chunks(self):
+        # Multiple chunks from the same relevant document must never push nDCG or MAP > 1.0
+        retrieved = ["d1", "d1", "d1", "d1", "d1"]
+        relevant = {"d1"}
+        for k in (1, 3, 5, 10):
+            self.assertTrue(0.0 <= precision_at_k(retrieved, relevant, k) <= 1.0)
+            self.assertTrue(0.0 <= recall_at_k(retrieved, relevant, k) <= 1.0)
+            self.assertTrue(0.0 <= hit_rate_at_k(retrieved, relevant, k) <= 1.0)
+            self.assertTrue(0.0 <= ndcg_at_k(retrieved, relevant, k) <= 1.0)
+        self.assertTrue(0.0 <= reciprocal_rank(retrieved, relevant) <= 1.0)
+        self.assertTrue(0.0 <= average_precision(retrieved, relevant) <= 1.0)
+
     def test_aggregate_and_bootstrap(self):
         recs = [
             {

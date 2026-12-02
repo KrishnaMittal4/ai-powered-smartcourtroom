@@ -1980,6 +1980,7 @@ async def export_eval_artifact(filename: str):
     return FileResponse(path=str(path), filename=filename)
 
 
+<<<<<<< HEAD
 @app.post("/api/precedent-graph")
 async def generate_precedent_graph(payload: dict):
     """Build an Indian Legal Precedent Graph (FOLLOWED, DISTINGUISHED, REVERSED, OVERRULED, CITED)."""
@@ -1989,3 +1990,24 @@ async def generate_precedent_graph(payload: dict):
     if not isinstance(documents, list) or not documents:
         raise HTTPException(status_code=400, detail="documents list is required")
     return build_precedent_graph(documents)
+=======
+@app.get("/ready")
+async def readiness_check():
+    """Lightweight readiness probe checking core subsystems without exposing secrets."""
+    embed_ready = state.get("embed_model") is not None
+    reranker_ready = state.get("reranker") is not None
+    supabase_configured = bool(os.getenv("SUPABASE_URL") and (os.getenv("SUPABASE_SERVICE_ROLE_KEY") or os.getenv("SUPABASE_KEY")))
+    llm_configured = bool(os.getenv("GEMINI_API_KEY") or os.getenv("GROQ_API_KEY"))
+
+    status = "READY" if (supabase_configured and llm_configured) else "DEGRADED"
+    return {
+        "status": status,
+        "subsystems": {
+            "backend": "READY",
+            "embedding_model": "READY" if embed_ready else "DEGRADED",
+            "reranker": "READY" if reranker_ready else "DEGRADED",
+            "supabase": "READY" if supabase_configured else "NOT_CONFIGURED",
+            "llm_provider": "READY" if llm_configured else "NOT_CONFIGURED",
+        },
+    }
+>>>>>>> d614bfb (Complete Phases 1-4: Adaptive Retrieval, Legal Reliability, Research Evaluation, and Production CI/CD)

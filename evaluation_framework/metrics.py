@@ -50,23 +50,27 @@ def average_precision(retrieved_ids: Sequence[str], relevant_ids: set[str]) -> f
         return 0.0
     hits = 0
     sum_prec = 0.0
+    seen = set()
     for rank, doc_id in enumerate(retrieved_ids, start=1):
-        if doc_id in relevant_ids:
+        if doc_id in relevant_ids and doc_id not in seen:
+            seen.add(doc_id)
             hits += 1
             sum_prec += hits / rank
-    return sum_prec / len(relevant_ids)
+    return min(1.0, sum_prec / len(relevant_ids))
 
 
 def ndcg_at_k(retrieved_ids: Sequence[str], relevant_ids: set[str], k: int) -> float:
     if not relevant_ids or k <= 0:
         return 0.0
     dcg = 0.0
+    seen = set()
     for rank, doc_id in enumerate(retrieved_ids[:k], start=1):
-        if doc_id in relevant_ids:
+        if doc_id in relevant_ids and doc_id not in seen:
+            seen.add(doc_id)
             dcg += 1.0 / math.log2(rank + 1)
     ideal_hits = min(len(relevant_ids), k)
     idcg = sum(1.0 / math.log2(r + 1) for r in range(1, ideal_hits + 1))
-    return (dcg / idcg) if idcg > 0 else 0.0
+    return min(1.0, (dcg / idcg)) if idcg > 0 else 0.0
 
 
 def percentile(values: Sequence[float], p: float) -> float:

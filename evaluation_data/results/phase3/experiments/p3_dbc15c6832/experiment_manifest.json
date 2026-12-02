@@ -1,0 +1,15 @@
+{
+  "experiment_id": "p3_dbc15c6832",
+  "timestamp": "2026-12-02T20:40:32.563477+00:00",
+  "evaluation_mode": "fallback",
+  "result_classification": "PRELIMINARY",
+  "document_count": 5,
+  "chunk_count": 281,
+  "query_count": 25,
+  "verified_query_count": 0,
+  "embedding_model": "_HashEmbedder",
+  "reranker_model": "None",
+  "device": "cpu",
+  "runtime_seconds": 0.12,
+  "status": "COMPLETED"
+}

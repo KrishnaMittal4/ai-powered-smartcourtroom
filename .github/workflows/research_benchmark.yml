@@ -1,0 +1,29 @@
+name: Full Research Benchmark (Manual)
+
+on:
+  workflow_dispatch:
+    inputs:
+      max_docs:
+        description: "Number of judgments (10, 25, or 50)"
+        required: true
+        default: "10"
+
+jobs:
+  benchmark:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+      - run: python -m pip install -r requirements.txt
+      - name: Run Phase 3 Research Benchmark
+        run: |
+          python -c "from evaluation_framework.phase3_runner import run_phase3_experiment; s = run_phase3_experiment(max_docs=int('${{ github.event.inputs.max_docs }}')); print(s['manifest'])"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: smartcourtroom-research-results
+          path: |
+            SMARTCOURTROOM_RESEARCH_EVALUATION_REPORT.md
+            evaluation_data/results/phase3/
