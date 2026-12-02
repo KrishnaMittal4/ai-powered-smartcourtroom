@@ -1,0 +1,23 @@
+{
+  "generated_at": "2026-12-02T18:07:41.209482+00:00",
+  "preprocessing": {
+    "cleaning_strategy": "rag_pipeline.clean_text",
+    "chunk_size_words": 180,
+    "chunk_overlap_words": 40,
+    "tokenizer": "rag_pipeline.tokenize_for_bm25",
+    "embedding_model": "all-MiniLM-L6-v2",
+    "normalization": "L2_unit_norm"
+  },
+  "corpus_stats": {
+    "requested_target": 50,
+    "total_valid_documents": 50,
+    "dev_documents": 10,
+    "test_documents": 40,
+    "total_chunks": 3807,
+    "avg_chunks_per_doc": 76.14,
+    "avg_chunk_chars": 1079.6,
+    "rejected_or_duplicate_count": 0,
+    "download_failures": []
+  },
+  "rejected_files": []
+}

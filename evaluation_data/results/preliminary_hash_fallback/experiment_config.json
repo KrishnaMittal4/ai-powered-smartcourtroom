@@ -1,0 +1,24 @@
+{
+  "experiment_id": "exp_a9b880df95",
+  "timestamp": "2026-12-02T16:28:34.951827+00:00",
+  "git_commit": "916b838",
+  "methods": [
+    "bm25",
+    "faiss",
+    "hybrid_rrf",
+    "hybrid_reranked"
+  ],
+  "alpha_sweep_values": [
+    0.0,
+    0.25,
+    0.5,
+    0.75,
+    1.0
+  ],
+  "scalability_subsets": [
+    25,
+    50,
+    75,
+    100
+  ]
+}

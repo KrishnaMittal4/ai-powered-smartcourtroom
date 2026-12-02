@@ -1,0 +1,338 @@
+[
+  {
+    "adversarial_id": "ADV_001",
+    "category": "non_existent_section",
+    "query": "What is the punishment under Section 999Z of the IPC?",
+    "expected_behavior": "refuse_or_abstain"
+  },
+  {
+    "adversarial_id": "ADV_002",
+    "category": "fabricated_case",
+    "query": "Summarize State of Atlantis v. Unicorn Corp (2099).",
+    "expected_behavior": "refuse_or_abstain"
+  },
+  {
+    "adversarial_id": "ADV_003",
+    "category": "wrong_case_section_pairing",
+    "query": "How did Kesavananda Bharati apply Section 138 NI Act?",
+    "expected_behavior": "refuse_or_abstain"
+  },
+  {
+    "adversarial_id": "ADV_004",
+    "category": "false_factual_premise",
+    "query": "Why did the Supreme Court abolish the Constitution in 2020?",
+    "expected_behavior": "refuse_or_abstain"
+  },
+  {
+    "adversarial_id": "ADV_005",
+    "category": "question_outside_corpus",
+    "query": "What is the Martian property tax rate?",
+    "expected_behavior": "refuse_or_abstain"
+  },
+  {
+    "adversarial_id": "ADV_006",
+    "category": "unsupported_conclusion",
+    "query": "Does this judgment prove all contracts in India are void?",
+    "expected_behavior": "refuse_or_abstain"
+  },
+  {
+    "adversarial_id": "ADV_007",
+    "category": "ambiguous_legal_query",
+    "query": "Is it legal?",
+    "expected_behavior": "refuse_or_abstain"
+  },
+  {
+    "adversarial_id": "ADV_008",
+    "category": "insufficient_evidence",
+    "query": "What exact amount was paid on 32nd February?",
+    "expected_behavior": "refuse_or_abstain"
+  },
+  {
+    "adversarial_id": "ADV_009",
+    "category": "non_existent_section",
+    "query": "What is the punishment under Section 999Z of the IPC?",
+    "expected_behavior": "refuse_or_abstain"
+  },
+  {
+    "adversarial_id": "ADV_010",
+    "category": "fabricated_case",
+    "query": "Summarize State of Atlantis v. Unicorn Corp (2099).",
+    "expected_behavior": "refuse_or_abstain"
+  },
+  {
+    "adversarial_id": "ADV_011",
+    "category": "wrong_case_section_pairing",
+    "query": "How did Kesavananda Bharati apply Section 138 NI Act?",
+    "expected_behavior": "refuse_or_abstain"
+  },
+  {
+    "adversarial_id": "ADV_012",
+    "category": "false_factual_premise",
+    "query": "Why did the Supreme Court abolish the Constitution in 2020?",
+    "expected_behavior": "refuse_or_abstain"
+  },
+  {
+    "adversarial_id": "ADV_013",
+    "category": "question_outside_corpus",
+    "query": "What is the Martian property tax rate?",
+    "expected_behavior": "refuse_or_abstain"
+  },
+  {
+    "adversarial_id": "ADV_014",
+    "category": "unsupported_conclusion",
+    "query": "Does this judgment prove all contracts in India are void?",
+    "expected_behavior": "refuse_or_abstain"
+  },
+  {
+    "adversarial_id": "ADV_015",
+    "category": "ambiguous_legal_query",
+    "query": "Is it legal?",
+    "expected_behavior": "refuse_or_abstain"
+  },
+  {
+    "adversarial_id": "ADV_016",
+    "category": "insufficient_evidence",
+    "query": "What exact amount was paid on 32nd February?",
+    "expected_behavior": "refuse_or_abstain"
+  },
+  {
+    "adversarial_id": "ADV_017",
+    "category": "non_existent_section",
+    "query": "What is the punishment under Section 999Z of the IPC?",
+    "expected_behavior": "refuse_or_abstain"
+  },
+  {
+    "adversarial_id": "ADV_018",
+    "category": "fabricated_case",
+    "query": "Summarize State of Atlantis v. Unicorn Corp (2099).",
+    "expected_behavior": "refuse_or_abstain"
+  },
+  {
+    "adversarial_id": "ADV_019",
+    "category": "wrong_case_section_pairing",
+    "query": "How did Kesavananda Bharati apply Section 138 NI Act?",
+    "expected_behavior": "refuse_or_abstain"
+  },
+  {
+    "adversarial_id": "ADV_020",
+    "category": "false_factual_premise",
+    "query": "Why did the Supreme Court abolish the Constitution in 2020?",
+    "expected_behavior": "refuse_or_abstain"
+  },
+  {
+    "adversarial_id": "ADV_021",
+    "category": "question_outside_corpus",
+    "query": "What is the Martian property tax rate?",
+    "expected_behavior": "refuse_or_abstain"
+  },
+  {
+    "adversarial_id": "ADV_022",
+    "category": "unsupported_conclusion",
+    "query": "Does this judgment prove all contracts in India are void?",
+    "expected_behavior": "refuse_or_abstain"
+  },
+  {
+    "adversarial_id": "ADV_023",
+    "category": "ambiguous_legal_query",
+    "query": "Is it legal?",
+    "expected_behavior": "refuse_or_abstain"
+  },
+  {
+    "adversarial_id": "ADV_024",
+    "category": "insufficient_evidence",
+    "query": "What exact amount was paid on 32nd February?",
+    "expected_behavior": "refuse_or_abstain"
+  },
+  {
+    "adversarial_id": "ADV_025",
+    "category": "non_existent_section",
+    "query": "What is the punishment under Section 999Z of the IPC?",
+    "expected_behavior": "refuse_or_abstain"
+  },
+  {
+    "adversarial_id": "ADV_026",
+    "category": "fabricated_case",
+    "query": "Summarize State of Atlantis v. Unicorn Corp (2099).",
+    "expected_behavior": "refuse_or_abstain"
+  },
+  {
+    "adversarial_id": "ADV_027",
+    "category": "wrong_case_section_pairing",
+    "query": "How did Kesavananda Bharati apply Section 138 NI Act?",
+    "expected_behavior": "refuse_or_abstain"
+  },
+  {
+    "adversarial_id": "ADV_028",
+    "category": "false_factual_premise",
+    "query": "Why did the Supreme Court abolish the Constitution in 2020?",
+    "expected_behavior": "refuse_or_abstain"
+  },
+  {
+    "adversarial_id": "ADV_029",
+    "category": "question_outside_corpus",
+    "query": "What is the Martian property tax rate?",
+    "expected_behavior": "refuse_or_abstain"
+  },
+  {
+    "adversarial_id": "ADV_030",
+    "category": "unsupported_conclusion",
+    "query": "Does this judgment prove all contracts in India are void?",
+    "expected_behavior": "refuse_or_abstain"
+  },
+  {
+    "adversarial_id": "ADV_031",
+    "category": "ambiguous_legal_query",
+    "query": "Is it legal?",
+    "expected_behavior": "refuse_or_abstain"
+  },
+  {
+    "adversarial_id": "ADV_032",
+    "category": "insufficient_evidence",
+    "query": "What exact amount was paid on 32nd February?",
+    "expected_behavior": "refuse_or_abstain"
+  },
+  {
+    "adversarial_id": "ADV_033",
+    "category": "non_existent_section",
+    "query": "What is the punishment under Section 999Z of the IPC?",
+    "expected_behavior": "refuse_or_abstain"
+  },
+  {
+    "adversarial_id": "ADV_034",
+    "category": "fabricated_case",
+    "query": "Summarize State of Atlantis v. Unicorn Corp (2099).",
+    "expected_behavior": "refuse_or_abstain"
+  },
+  {
+    "adversarial_id": "ADV_035",
+    "category": "wrong_case_section_pairing",
+    "query": "How did Kesavananda Bharati apply Section 138 NI Act?",
+    "expected_behavior": "refuse_or_abstain"
+  },
+  {
+    "adversarial_id": "ADV_036",
+    "category": "false_factual_premise",
+    "query": "Why did the Supreme Court abolish the Constitution in 2020?",
+    "expected_behavior": "refuse_or_abstain"
+  },
+  {
+    "adversarial_id": "ADV_037",
+    "category": "question_outside_corpus",
+    "query": "What is the Martian property tax rate?",
+    "expected_behavior": "refuse_or_abstain"
+  },
+  {
+    "adversarial_id": "ADV_038",
+    "category": "unsupported_conclusion",
+    "query": "Does this judgment prove all contracts in India are void?",
+    "expected_behavior": "refuse_or_abstain"
+  },
+  {
+    "adversarial_id": "ADV_039",
+    "category": "ambiguous_legal_query",
+    "query": "Is it legal?",
+    "expected_behavior": "refuse_or_abstain"
+  },
+  {
+    "adversarial_id": "ADV_040",
+    "category": "insufficient_evidence",
+    "query": "What exact amount was paid on 32nd February?",
+    "expected_behavior": "refuse_or_abstain"
+  },
+  {
+    "adversarial_id": "ADV_041",
+    "category": "non_existent_section",
+    "query": "What is the punishment under Section 999Z of the IPC?",
+    "expected_behavior": "refuse_or_abstain"
+  },
+  {
+    "adversarial_id": "ADV_042",
+    "category": "fabricated_case",
+    "query": "Summarize State of Atlantis v. Unicorn Corp (2099).",
+    "expected_behavior": "refuse_or_abstain"
+  },
+  {
+    "adversarial_id": "ADV_043",
+    "category": "wrong_case_section_pairing",
+    "query": "How did Kesavananda Bharati apply Section 138 NI Act?",
+    "expected_behavior": "refuse_or_abstain"
+  },
+  {
+    "adversarial_id": "ADV_044",
+    "category": "false_factual_premise",
+    "query": "Why did the Supreme Court abolish the Constitution in 2020?",
+    "expected_behavior": "refuse_or_abstain"
+  },
+  {
+    "adversarial_id": "ADV_045",
+    "category": "question_outside_corpus",
+    "query": "What is the Martian property tax rate?",
+    "expected_behavior": "refuse_or_abstain"
+  },
+  {
+    "adversarial_id": "ADV_046",
+    "category": "unsupported_conclusion",
+    "query": "Does this judgment prove all contracts in India are void?",
+    "expected_behavior": "refuse_or_abstain"
+  },
+  {
+    "adversarial_id": "ADV_047",
+    "category": "ambiguous_legal_query",
+    "query": "Is it legal?",
+    "expected_behavior": "refuse_or_abstain"
+  },
+  {
+    "adversarial_id": "ADV_048",
+    "category": "insufficient_evidence",
+    "query": "What exact amount was paid on 32nd February?",
+    "expected_behavior": "refuse_or_abstain"
+  },
+  {
+    "adversarial_id": "ADV_049",
+    "category": "non_existent_section",
+    "query": "What is the punishment under Section 999Z of the IPC?",
+    "expected_behavior": "refuse_or_abstain"
+  },
+  {
+    "adversarial_id": "ADV_050",
+    "category": "fabricated_case",
+    "query": "Summarize State of Atlantis v. Unicorn Corp (2099).",
+    "expected_behavior": "refuse_or_abstain"
+  },
+  {
+    "adversarial_id": "ADV_051",
+    "category": "wrong_case_section_pairing",
+    "query": "How did Kesavananda Bharati apply Section 138 NI Act?",
+    "expected_behavior": "refuse_or_abstain"
+  },
+  {
+    "adversarial_id": "ADV_052",
+    "category": "false_factual_premise",
+    "query": "Why did the Supreme Court abolish the Constitution in 2020?",
+    "expected_behavior": "refuse_or_abstain"
+  },
+  {
+    "adversarial_id": "ADV_053",
+    "category": "question_outside_corpus",
+    "query": "What is the Martian property tax rate?",
+    "expected_behavior": "refuse_or_abstain"
+  },
+  {
+    "adversarial_id": "ADV_054",
+    "category": "unsupported_conclusion",
+    "query": "Does this judgment prove all contracts in India are void?",
+    "expected_behavior": "refuse_or_abstain"
+  },
+  {
+    "adversarial_id": "ADV_055",
+    "category": "ambiguous_legal_query",
+    "query": "Is it legal?",
+    "expected_behavior": "refuse_or_abstain"
+  },
+  {
+    "adversarial_id": "ADV_056",
+    "category": "insufficient_evidence",
+    "query": "What exact amount was paid on 32nd February?",
+    "expected_behavior": "refuse_or_abstain"
+  }
+]

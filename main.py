@@ -1859,3 +1859,122 @@ async def moot_court_with_pdf(
     except Exception as e:
         logger.error(f"PDF-grounded moot court failed: {e}", exc_info=True)
         raise HTTPException(status_code=500, detail=f"Moot court simulation failed: {str(e)}")
+
+
+# ==============================================================================
+# PUBLIC RESEARCH BENCHMARK & RAG EVALUATION FRAMEWORK ENDPOINTS
+# (Strictly separated from Private User Document Analysis)
+# ==============================================================================
+
+@app.get("/api/eval/summary")
+async def get_eval_summary():
+    """Return the latest evaluation_summary.json if available, plus verification stats."""
+    from evaluation_framework.runner import RESULTS_DIR
+    from evaluation_framework.query_generator import verification_stats
+
+    summary_path = RESULTS_DIR / "evaluation_summary.json"
+    summary: Dict[str, Any] = {}
+    if summary_path.exists():
+        try:
+            summary = json.loads(summary_path.read_text(encoding="utf-8"))
+        except Exception as e:
+            logger.warning(f"Failed to read evaluation_summary.json: {e}")
+
+    return {
+        "has_results": bool(summary),
+        "summary": summary,
+        "verification_stats": verification_stats(),
+    }
+
+
+@app.post("/api/eval/run")
+async def trigger_eval_run(
+    target_count: int = 100,
+    queries_per_doc: int = 5,
+    run_scalability: bool = True,
+):
+    """Build/load benchmark corpus & queries if needed, then run the full evaluation."""
+    from evaluation_framework.corpus_manager import build_benchmark_corpus, load_corpus
+    from evaluation_framework.query_generator import generate_benchmark_queries, load_frozen_queries
+    from evaluation_framework.runner import run_full_evaluation
+
+    try:
+        docs, chunks = load_corpus()
+        if not docs or not chunks:
+            build_benchmark_corpus(target_count=target_count, download_missing=False)
+            docs, chunks = load_corpus()
+
+        queries = load_frozen_queries()
+        if not queries:
+            generate_benchmark_queries(docs, chunks, queries_per_doc=queries_per_doc, freeze=True)
+
+        summary = run_full_evaluation(
+            embed_model=state.get("embed_model"),
+            reranker_model=state.get("reranker"),
+            run_scalability=run_scalability,
+        )
+        return {"status": "completed", "summary": summary}
+    except Exception as e:
+        logger.error(f"Evaluation run failed: {e}", exc_info=True)
+        raise HTTPException(status_code=500, detail=f"Evaluation run failed: {str(e)}")
+
+
+@app.get("/api/eval/queries")
+async def get_eval_queries(split: Optional[str] = None, status: Optional[str] = None, limit: int = 100):
+    """List frozen benchmark queries for human verification and inspection."""
+    from evaluation_framework.query_generator import load_frozen_queries, verification_stats
+
+    queries = load_frozen_queries(split=split)
+    if status:
+        queries = [q for q in queries if q.get("verification_status") == status]
+    return {
+        "total": len(queries),
+        "stats": verification_stats(queries),
+        "queries": queries[: max(1, min(limit, 500))],
+    }
+
+
+@app.post("/api/eval/queries/{query_id}/verify")
+async def verify_eval_query(query_id: str, payload: Dict[str, Any]):
+    """Human-in-the-loop verification: approve, edit, or reject a benchmark query."""
+    from evaluation_framework.query_generator import verify_query
+
+    action = str(payload.get("action", "")).strip().lower()
+    if action not in {"approve", "edit", "reject"}:
+        raise HTTPException(status_code=400, detail="action must be approve, edit, or reject")
+    try:
+        updated = verify_query(
+            query_id,
+            action,
+            edited_query=payload.get("edited_query"),
+            edited_answer=payload.get("edited_answer"),
+        )
+        return {"status": "ok", "query": updated}
+    except KeyError as e:
+        raise HTTPException(status_code=404, detail=str(e))
+
+
+@app.get("/api/eval/export/{filename}")
+async def export_eval_artifact(filename: str):
+    """Download raw CSV/JSON evaluation exports."""
+    from fastapi.responses import FileResponse
+    from evaluation_framework.runner import RESULTS_DIR, DEFAULT_REPORT_PATH
+
+    allowed = {
+        "retrieval_results.csv",
+        "query_level_results.csv",
+        "rag_results.csv",
+        "citation_results.csv",
+        "scalability_results.csv",
+        "failure_analysis.json",
+        "experiment_config.json",
+        "evaluation_summary.json",
+        "SMARTCOURTROOM_EVALUATION_REPORT.md",
+    }
+    if filename not in allowed:
+        raise HTTPException(status_code=400, detail="Invalid export filename")
+
+    path = DEFAULT_REPORT_PATH if filename == "SMARTCOURTROOM_EVALUATION_REPORT.md" else (RESULTS_DIR / filename)
+    if not path.exists():
+        raise HTTPException(status_code=404, detail=f"{filename} not generated yet")
+    return FileResponse(path=str(path), filename=filename)

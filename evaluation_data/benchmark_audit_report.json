@@ -1,0 +1,306 @@
+{
+  "audited_queries": 50,
+  "doc_hit_at_5": 0,
+  "samples": [
+    {
+      "query_id": "q_bm_03fe98be1361_exac_0",
+      "query_type": "exact_section",
+      "source_doc_id": "",
+      "doc_hit_at_5": false
+    },
+    {
+      "query_id": "q_bm_04d2206d4e6a_exac_0",
+      "query_type": "exact_section",
+      "source_doc_id": "",
+      "doc_hit_at_5": false
+    },
+    {
+      "query_id": "q_bm_08ed13901af5_exac_0",
+      "query_type": "exact_section",
+      "source_doc_id": "",
+      "doc_hit_at_5": false
+    },
+    {
+      "query_id": "q_bm_0f2c188f89fd_exac_0",
+      "query_type": "exact_section",
+      "source_doc_id": "",
+      "doc_hit_at_5": false
+    },
+    {
+      "query_id": "q_bm_104bd3a30d3f_exac_0",
+      "query_type": "exact_section",
+      "source_doc_id": "",
+      "doc_hit_at_5": false
+    },
+    {
+      "query_id": "q_bm_10ab66805cd6_exac_0",
+      "query_type": "exact_section",
+      "source_doc_id": "",
+      "doc_hit_at_5": false
+    },
+    {
+      "query_id": "q_bm_120be20f98d2_exac_0",
+      "query_type": "exact_section",
+      "source_doc_id": "",
+      "doc_hit_at_5": false
+    },
+    {
+      "query_id": "q_bm_12467b11f85b_exac_0",
+      "query_type": "exact_section",
+      "source_doc_id": "",
+      "doc_hit_at_5": false
+    },
+    {
+      "query_id": "q_bm_139bc57fa7f0_exac_0",
+      "query_type": "exact_section",
+      "source_doc_id": "",
+      "doc_hit_at_5": false
+    },
+    {
+      "query_id": "q_bm_147414297983_exac_0",
+      "query_type": "exact_section",
+      "source_doc_id": "",
+      "doc_hit_at_5": false
+    },
+    {
+      "query_id": "q_bm_03fe98be1361_lega_1",
+      "query_type": "legal_terminology",
+      "source_doc_id": "",
+      "doc_hit_at_5": false
+    },
+    {
+      "query_id": "q_bm_04d2206d4e6a_lega_1",
+      "query_type": "legal_terminology",
+      "source_doc_id": "",
+      "doc_hit_at_5": false
+    },
+    {
+      "query_id": "q_bm_08ed13901af5_lega_1",
+      "query_type": "legal_terminology",
+      "source_doc_id": "",
+      "doc_hit_at_5": false
+    },
+    {
+      "query_id": "q_bm_0f2c188f89fd_lega_1",
+      "query_type": "legal_terminology",
+      "source_doc_id": "",
+      "doc_hit_at_5": false
+    },
+    {
+      "query_id": "q_bm_104bd3a30d3f_lega_1",
+      "query_type": "legal_terminology",
+      "source_doc_id": "",
+      "doc_hit_at_5": false
+    },
+    {
+      "query_id": "q_bm_10ab66805cd6_lega_1",
+      "query_type": "legal_terminology",
+      "source_doc_id": "",
+      "doc_hit_at_5": false
+    },
+    {
+      "query_id": "q_bm_120be20f98d2_lega_1",
+      "query_type": "legal_terminology",
+      "source_doc_id": "",
+      "doc_hit_at_5": false
+    },
+    {
+      "query_id": "q_bm_12467b11f85b_lega_1",
+      "query_type": "legal_terminology",
+      "source_doc_id": "",
+      "doc_hit_at_5": false
+    },
+    {
+      "query_id": "q_bm_139bc57fa7f0_lega_1",
+      "query_type": "legal_terminology",
+      "source_doc_id": "",
+      "doc_hit_at_5": false
+    },
+    {
+      "query_id": "q_bm_147414297983_lega_1",
+      "query_type": "legal_terminology",
+      "source_doc_id": "",
+      "doc_hit_at_5": false
+    },
+    {
+      "query_id": "q_bm_03fe98be1361_case_2",
+      "query_type": "case_factual",
+      "source_doc_id": "",
+      "doc_hit_at_5": false
+    },
+    {
+      "query_id": "q_bm_04d2206d4e6a_case_2",
+      "query_type": "case_factual",
+      "source_doc_id": "",
+      "doc_hit_at_5": false
+    },
+    {
+      "query_id": "q_bm_08ed13901af5_case_2",
+      "query_type": "case_factual",
+      "source_doc_id": "",
+      "doc_hit_at_5": false
+    },
+    {
+      "query_id": "q_bm_0f2c188f89fd_case_2",
+      "query_type": "case_factual",
+      "source_doc_id": "",
+      "doc_hit_at_5": false
+    },
+    {
+      "query_id": "q_bm_104bd3a30d3f_case_2",
+      "query_type": "case_factual",
+      "source_doc_id": "",
+      "doc_hit_at_5": false
+    },
+    {
+      "query_id": "q_bm_10ab66805cd6_case_2",
+      "query_type": "case_factual",
+      "source_doc_id": "",
+      "doc_hit_at_5": false
+    },
+    {
+      "query_id": "q_bm_120be20f98d2_case_2",
+      "query_type": "case_factual",
+      "source_doc_id": "",
+      "doc_hit_at_5": false
+    },
+    {
+      "query_id": "q_bm_12467b11f85b_case_2",
+      "query_type": "case_factual",
+      "source_doc_id": "",
+      "doc_hit_at_5": false
+    },
+    {
+      "query_id": "q_bm_139bc57fa7f0_case_2",
+      "query_type": "case_factual",
+      "source_doc_id": "",
+      "doc_hit_at_5": false
+    },
+    {
+      "query_id": "q_bm_147414297983_case_2",
+      "query_type": "case_factual",
+      "source_doc_id": "",
+      "doc_hit_at_5": false
+    },
+    {
+      "query_id": "q_bm_03fe98be1361_sema_3",
+      "query_type": "semantic_paraphrase",
+      "source_doc_id": "",
+      "doc_hit_at_5": false
+    },
+    {
+      "query_id": "q_bm_04d2206d4e6a_sema_3",
+      "query_type": "semantic_paraphrase",
+      "source_doc_id": "",
+      "doc_hit_at_5": false
+    },
+    {
+      "query_id": "q_bm_08ed13901af5_sema_3",
+      "query_type": "semantic_paraphrase",
+      "source_doc_id": "",
+      "doc_hit_at_5": false
+    },
+    {
+      "query_id": "q_bm_0f2c188f89fd_sema_3",
+      "query_type": "semantic_paraphrase",
+      "source_doc_id": "",
+      "doc_hit_at_5": false
+    },
+    {
+      "query_id": "q_bm_104bd3a30d3f_sema_3",
+      "query_type": "semantic_paraphrase",
+      "source_doc_id": "",
+      "doc_hit_at_5": false
+    },
+    {
+      "query_id": "q_bm_10ab66805cd6_sema_3",
+      "query_type": "semantic_paraphrase",
+      "source_doc_id": "",
+      "doc_hit_at_5": false
+    },
+    {
+      "query_id": "q_bm_120be20f98d2_sema_3",
+      "query_type": "semantic_paraphrase",
+      "source_doc_id": "",
+      "doc_hit_at_5": false
+    },
+    {
+      "query_id": "q_bm_12467b11f85b_sema_3",
+      "query_type": "semantic_paraphrase",
+      "source_doc_id": "",
+      "doc_hit_at_5": false
+    },
+    {
+      "query_id": "q_bm_139bc57fa7f0_sema_3",
+      "query_type": "semantic_paraphrase",
+      "source_doc_id": "",
+      "doc_hit_at_5": false
+    },
+    {
+      "query_id": "q_bm_147414297983_sema_3",
+      "query_type": "semantic_paraphrase",
+      "source_doc_id": "",
+      "doc_hit_at_5": false
+    },
+    {
+      "query_id": "q_bm_03fe98be1361_mult_4",
+      "query_type": "multi_concept",
+      "source_doc_id": "",
+      "doc_hit_at_5": false
+    },
+    {
+      "query_id": "q_bm_04d2206d4e6a_mult_4",
+      "query_type": "multi_concept",
+      "source_doc_id": "",
+      "doc_hit_at_5": false
+    },
+    {
+      "query_id": "q_bm_08ed13901af5_mult_4",
+      "query_type": "multi_concept",
+      "source_doc_id": "",
+      "doc_hit_at_5": false
+    },
+    {
+      "query_id": "q_bm_0f2c188f89fd_mult_4",
+      "query_type": "multi_concept",
+      "source_doc_id": "",
+      "doc_hit_at_5": false
+    },
+    {
+      "query_id": "q_bm_104bd3a30d3f_mult_4",
+      "query_type": "multi_concept",
+      "source_doc_id": "",
+      "doc_hit_at_5": false
+    },
+    {
+      "query_id": "q_bm_10ab66805cd6_mult_4",
+      "query_type": "multi_concept",
+      "source_doc_id": "",
+      "doc_hit_at_5": false
+    },
+    {
+      "query_id": "q_bm_120be20f98d2_mult_4",
+      "query_type": "multi_concept",
+      "source_doc_id": "",
+      "doc_hit_at_5": false
+    },
+    {
+      "query_id": "q_bm_12467b11f85b_mult_4",
+      "query_type": "multi_concept",
+      "source_doc_id": "",
+      "doc_hit_at_5": false
+    },
+    {
+      "query_id": "q_bm_139bc57fa7f0_mult_4",
+      "query_type": "multi_concept",
+      "source_doc_id": "",
+      "doc_hit_at_5": false
+    },
+    {
+      "query_id": "q_bm_147414297983_mult_4",
+      "query_type": "multi_concept",
+      "source_doc_id": "",
+      "doc_hit_at_5": false
+    }
+  ]
+}

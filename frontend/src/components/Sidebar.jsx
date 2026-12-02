@@ -22,6 +22,7 @@ export default function Sidebar({
   onScanNotice,
   globalCorpusAvailable = false,
   onUploadResearch,
+  onEval,
 }) {
   const [tab, setTab] = useState('recent')
   const [filter, setFilter] = useState('')
@@ -89,6 +90,17 @@ export default function Sidebar({
         >
           <span className="nav-icon">🔍</span>
           <span>Legal Research</span>
+        </button>
+        <button
+          type="button"
+          className="nav-item-btn"
+          onClick={() => {
+            onEval?.()
+            onClose()
+          }}
+        >
+          <span className="nav-icon">📊</span>
+          <span>Research &amp; Evaluation</span>
         </button>
         <button
           type="button"
