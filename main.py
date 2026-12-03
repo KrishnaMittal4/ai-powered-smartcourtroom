@@ -1920,7 +1920,7 @@ async def trigger_eval_run(
 
 
 @app.get("/api/eval/queries")
-async def get_eval_queries(split: Optional[str] = None, status: Optional[str] = None, limit: int = 100):
+async def get_eval_queries(split: str | None = None, status: str | None = None, limit: int = 100):
     """List frozen benchmark queries for human verification and inspection."""
     from evaluation_framework.query_generator import load_frozen_queries, verification_stats
 
@@ -1935,7 +1935,7 @@ async def get_eval_queries(split: Optional[str] = None, status: Optional[str] = 
 
 
 @app.post("/api/eval/queries/{query_id}/verify")
-async def verify_eval_query(query_id: str, payload: Dict[str, Any]):
+async def verify_eval_query(query_id: str, payload: dict):
     """Human-in-the-loop verification: approve, edit, or reject a benchmark query."""
     from evaluation_framework.query_generator import verify_query
 
