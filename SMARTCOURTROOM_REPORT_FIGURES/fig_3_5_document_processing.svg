@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 780 342" style="background:#ffffff;font-family:Segoe UI,Arial,sans-serif;">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#334155"/>
+    </marker>
+    <filter id="shadow" x="-4%" y="-4%" width="108%" height="108%">
+      <feDropShadow dx="0" dy="2" stdDeviation="2" flood-color="#0f172a" flood-opacity="0.06"/>
+    </filter>
+  </defs>
+  <text x="390" y="28" text-anchor="middle" font-size="16" font-weight="700" fill="#1e3a8a">Fig. 3.5: Document Ingestion & Processing Pipeline</text>
+  <rect x="200" y="50" width="380" height="44" rx="8" fill="#eff6ff" stroke="#1d4ed8" stroke-width="1.6" filter="url(#shadow)"/>
+  <text x="390" y="68" text-anchor="middle" font-size="11.5" font-weight="700" fill="#0f172a">PDF Upload & Validation</text>
+  <text x="390" y="84" text-anchor="middle" font-size="9.5" fill="#475569">Extension, MIME, Size, Path-Traversal Sanitization</text>
+  <line x1="390" y1="94" x2="390" y2="118" stroke="#334155" stroke-width="1.6" marker-end="url(#arrow)"/>
+  <rect x="200" y="118" width="380" height="44" rx="8" fill="#f0fdfa" stroke="#0f766e" stroke-width="1.6" filter="url(#shadow)"/>
+  <text x="390" y="136" text-anchor="middle" font-size="11.5" font-weight="700" fill="#0f172a">Text Extraction + OCR Fallback</text>
+  <text x="390" y="152" text-anchor="middle" font-size="9.5" fill="#475569">PyMuPDF / pdfplumber + Page Preservation</text>
+  <line x1="390" y1="162" x2="390" y2="186" stroke="#334155" stroke-width="1.6" marker-end="url(#arrow)"/>
+  <rect x="200" y="186" width="380" height="44" rx="8" fill="#f0f9ff" stroke="#0284c7" stroke-width="1.6" filter="url(#shadow)"/>
+  <text x="390" y="204" text-anchor="middle" font-size="11.5" font-weight="700" fill="#0f172a">Metadata & Cleaning</text>
+  <text x="390" y="220" text-anchor="middle" font-size="9.5" fill="#475569">Case Title, Court, Date, Header/Footer Removal</text>
+  <line x1="390" y1="230" x2="390" y2="254" stroke="#334155" stroke-width="1.6" marker-end="url(#arrow)"/>
+  <rect x="200" y="254" width="380" height="44" rx="8" fill="#f0fdf4" stroke="#16a34a" stroke-width="1.6" filter="url(#shadow)"/>
+  <text x="390" y="272" text-anchor="middle" font-size="11.5" font-weight="700" fill="#0f172a">Chunking & Indexing</text>
+  <text x="390" y="288" text-anchor="middle" font-size="9.5" fill="#475569">180-word chunks (40 overlap) -> BM25 + FAISS + Provenance</text>
+</svg>

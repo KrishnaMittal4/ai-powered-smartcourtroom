@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 360" style="background:#ffffff;font-family:Segoe UI,Arial,sans-serif;">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#334155"/>
+    </marker>
+    <filter id="shadow" x="-4%" y="-4%" width="108%" height="108%">
+      <feDropShadow dx="0" dy="2" stdDeviation="2" flood-color="#0f172a" flood-opacity="0.06"/>
+    </filter>
+  </defs>
+  <text x="430" y="28" text-anchor="middle" font-size="16" font-weight="700" fill="#1e3a8a">Fig. 5.2: Adaptive Query Router (3-Branch Strategy Selection)</text>
+  <rect x="310" y="48" width="240" height="40" rx="8" fill="#eff6ff" stroke="#1d4ed8" stroke-width="1.6" filter="url(#shadow)"/>
+  <text x="430" y="64" text-anchor="middle" font-size="11.5" font-weight="700" fill="#0f172a">User Query</text>
+  <text x="430" y="80" text-anchor="middle" font-size="9.5" fill="#475569">Raw Legal Question</text>
+  <line x1="430" y1="88" x2="430" y2="118" stroke="#334155" stroke-width="1.6" marker-end="url(#arrow)"/>
+  <rect x="270" y="118" width="320" height="42" rx="8" fill="#fefce8" stroke="#ca8a04" stroke-width="1.6" filter="url(#shadow)"/>
+  <text x="430" y="135" text-anchor="middle" font-size="11.5" font-weight="700" fill="#0f172a">Query Classifier & Difficulty Estimator</text>
+  <text x="430" y="151" text-anchor="middle" font-size="9.5" fill="#475569">Category + EASY / MEDIUM / HARD</text>
+  <polyline points="330,160 140,160 140,210" fill="none" stroke="#334155" stroke-width="1.6" marker-end="url(#arrow)"/>
+  <text x="235" y="155" text-anchor="middle" font-size="9.5" font-weight="600" fill="#334155">EASY / Exact</text>
+  <line x1="430" y1="160" x2="430" y2="210" stroke="#334155" stroke-width="1.6" marker-end="url(#arrow)"/>
+  <text x="430" y="180" text-anchor="middle" font-size="9.5" font-weight="600" fill="#334155">MEDIUM / Semantic</text>
+  <polyline points="530,160 720,160 720,210" fill="none" stroke="#334155" stroke-width="1.6" marker-end="url(#arrow)"/>
+  <text x="625" y="155" text-anchor="middle" font-size="9.5" font-weight="600" fill="#334155">HARD / Multi-Concept</text>
+  <rect x="40" y="210" width="200" height="46" rx="8" fill="#f0f9ff" stroke="#0284c7" stroke-width="1.6" filter="url(#shadow)"/>
+  <text x="140" y="229" text-anchor="middle" font-size="11.5" font-weight="700" fill="#0f172a">BM25Okapi</text>
+  <text x="140" y="245" text-anchor="middle" font-size="9.5" fill="#475569">Fast Lexical Match</text>
+  <rect x="330" y="210" width="200" height="46" rx="8" fill="#f0fdfa" stroke="#0f766e" stroke-width="1.6" filter="url(#shadow)"/>
+  <text x="430" y="229" text-anchor="middle" font-size="11.5" font-weight="700" fill="#0f172a">Hybrid RRF</text>
+  <text x="430" y="245" text-anchor="middle" font-size="9.5" fill="#475569">BM25 + BGE-FAISS</text>
+  <rect x="620" y="210" width="200" height="46" rx="8" fill="#fef3c7" stroke="#d97706" stroke-width="1.6" filter="url(#shadow)"/>
+  <text x="720" y="229" text-anchor="middle" font-size="11.5" font-weight="700" fill="#0f172a">Hybrid + Reranker</text>
+  <text x="720" y="245" text-anchor="middle" font-size="9.5" fill="#475569">CrossEncoder Top-K</text>
+  <rect x="280" y="292" width="300" height="40" rx="8" fill="#f0fdf4" stroke="#16a34a" stroke-width="1.6" filter="url(#shadow)"/>
+  <text x="430" y="308" text-anchor="middle" font-size="11.5" font-weight="700" fill="#0f172a">Adaptive Confidence (Answer / Rewrite / Refuse)</text>
+  <text x="430" y="324" text-anchor="middle" font-size="9.5" fill="#475569">Explainable Routing Reason</text>
+  <line x1="140" y1="256" x2="350" y2="292" stroke="#334155" stroke-width="1.6" marker-end="url(#arrow)"/>
+  <line x1="430" y1="256" x2="430" y2="292" stroke="#334155" stroke-width="1.6" marker-end="url(#arrow)"/>
+  <line x1="720" y1="256" x2="510" y2="292" stroke="#334155" stroke-width="1.6" marker-end="url(#arrow)"/>
+</svg>
