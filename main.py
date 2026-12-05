@@ -1978,3 +1978,14 @@ async def export_eval_artifact(filename: str):
     if not path.exists():
         raise HTTPException(status_code=404, detail=f"{filename} not generated yet")
     return FileResponse(path=str(path), filename=filename)
+
+
+@app.post("/api/precedent-graph")
+async def generate_precedent_graph(payload: dict):
+    """Build an Indian Legal Precedent Graph (FOLLOWED, DISTINGUISHED, REVERSED, OVERRULED, CITED)."""
+    from precedent_graph import build_precedent_graph
+
+    documents = payload.get("documents") or []
+    if not isinstance(documents, list) or not documents:
+        raise HTTPException(status_code=400, detail="documents list is required")
+    return build_precedent_graph(documents)

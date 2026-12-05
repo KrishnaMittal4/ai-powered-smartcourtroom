@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 350" style="background:#ffffff;font-family:Segoe UI,Arial,sans-serif;">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#334155"/>
+    </marker>
+    <filter id="shadow" x="-4%" y="-4%" width="108%" height="108%">
+      <feDropShadow dx="0" dy="2" stdDeviation="2" flood-color="#0f172a" flood-opacity="0.06"/>
+    </filter>
+  </defs>
+  <text x="430" y="28" text-anchor="middle" font-size="16" font-weight="700" fill="#1e3a8a">Fig. 5.8: Cross-Document Contradiction Detection</text>
+  <rect x="40" y="55" width="220" height="40" rx="8" fill="#eff6ff" stroke="#1d4ed8" stroke-width="1.6" filter="url(#shadow)"/>
+  <text x="150" y="71" text-anchor="middle" font-size="11.5" font-weight="700" fill="#0f172a">Document A</text>
+  <text x="150" y="87" text-anchor="middle" font-size="9.5" fill="#475569">Exhibit / Statement</text>
+  <rect x="320" y="55" width="220" height="40" rx="8" fill="#eff6ff" stroke="#1d4ed8" stroke-width="1.6" filter="url(#shadow)"/>
+  <text x="430" y="71" text-anchor="middle" font-size="11.5" font-weight="700" fill="#0f172a">Document B</text>
+  <text x="430" y="87" text-anchor="middle" font-size="9.5" fill="#475569">Affidavit / Notice</text>
+  <rect x="600" y="55" width="220" height="40" rx="8" fill="#eff6ff" stroke="#1d4ed8" stroke-width="1.6" filter="url(#shadow)"/>
+  <text x="710" y="71" text-anchor="middle" font-size="11.5" font-weight="700" fill="#0f172a">Document C</text>
+  <text x="710" y="87" text-anchor="middle" font-size="9.5" fill="#475569">Court Order</text>
+  <line x1="150" y1="95" x2="360" y2="145" stroke="#334155" stroke-width="1.6" marker-end="url(#arrow)"/>
+  <line x1="430" y1="95" x2="430" y2="145" stroke="#334155" stroke-width="1.6" marker-end="url(#arrow)"/>
+  <line x1="710" y1="95" x2="500" y2="145" stroke="#334155" stroke-width="1.6" marker-end="url(#arrow)"/>
+  <rect x="260" y="145" width="340" height="44" rx="8" fill="#fefce8" stroke="#ca8a04" stroke-width="1.6" filter="url(#shadow)"/>
+  <text x="430" y="163" text-anchor="middle" font-size="11.5" font-weight="700" fill="#0f172a">Cross-Document Fact Comparator</text>
+  <text x="430" y="179" text-anchor="middle" font-size="9.5" fill="#475569">Amounts | Dates | Notice Service</text>
+  <line x1="430" y1="189" x2="430" y2="235" stroke="#334155" stroke-width="1.6" marker-end="url(#arrow)"/>
+  <rect x="230" y="235" width="400" height="48" rx="8" fill="#fef2f2" stroke="#dc2626" stroke-width="1.6" filter="url(#shadow)"/>
+  <text x="430" y="255" text-anchor="middle" font-size="11.5" font-weight="700" fill="#0f172a">Preserve Both Accounts + Cite Both Sources</text>
+  <text x="430" y="271" text-anchor="middle" font-size="9.5" fill="#475569">Confirmed / Possible / Not Contradiction</text>
+</svg>

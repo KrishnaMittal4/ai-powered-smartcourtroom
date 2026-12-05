@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 280" style="background:#ffffff;font-family:Segoe UI,Arial,sans-serif;">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#334155"/>
+    </marker>
+    <filter id="shadow" x="-4%" y="-4%" width="108%" height="108%">
+      <feDropShadow dx="0" dy="2" stdDeviation="2" flood-color="#0f172a" flood-opacity="0.06"/>
+    </filter>
+  </defs>
+  <text x="440" y="28" text-anchor="middle" font-size="16" font-weight="700" fill="#1e3a8a">Fig. 5.13: Phase 4 CI/CD & Security Pipeline</text>
+  <rect x="30" y="110" width="130" height="50" rx="8" fill="#eff6ff" stroke="#1d4ed8" stroke-width="1.6" filter="url(#shadow)"/>
+  <text x="95" y="131" text-anchor="middle" font-size="11.5" font-weight="700" fill="#0f172a">GitHub Push/PR</text>
+  <text x="95" y="147" text-anchor="middle" font-size="9.5" fill="#475569">ci.yml + codeql</text>
+  <line x1="160" y1="135" x2="200" y2="135" stroke="#334155" stroke-width="1.6" marker-end="url(#arrow)"/>
+  <rect x="200" y="60" width="180" height="42" rx="8" fill="#f0fdf4" stroke="#16a34a" stroke-width="1.6" filter="url(#shadow)"/>
+  <text x="290" y="77" text-anchor="middle" font-size="11.5" font-weight="700" fill="#0f172a">Unit & Regression Tests</text>
+  <text x="290" y="93" text-anchor="middle" font-size="9.5" fill="#475569">39/39 Phases 1-4</text>
+  <rect x="200" y="114" width="180" height="42" rx="8" fill="#fefce8" stroke="#ca8a04" stroke-width="1.6" filter="url(#shadow)"/>
+  <text x="290" y="131" text-anchor="middle" font-size="11.5" font-weight="700" fill="#0f172a">AI Regression Gate</text>
+  <text x="290" y="147" text-anchor="middle" font-size="9.5" fill="#475569">25-Query CI Gold</text>
+  <rect x="200" y="168" width="180" height="42" rx="8" fill="#fef2f2" stroke="#dc2626" stroke-width="1.6" filter="url(#shadow)"/>
+  <text x="290" y="185" text-anchor="middle" font-size="11.5" font-weight="700" fill="#0f172a">Security & Dependabot</text>
+  <text x="290" y="201" text-anchor="middle" font-size="9.5" fill="#475569">CodeQL + Secret Scan</text>
+  <line x1="380" y1="135" x2="430" y2="135" stroke="#334155" stroke-width="1.6" marker-end="url(#arrow)"/>
+  <rect x="430" y="110" width="180" height="50" rx="8" fill="#f0f9ff" stroke="#0284c7" stroke-width="1.6" filter="url(#shadow)"/>
+  <text x="520" y="131" text-anchor="middle" font-size="11.5" font-weight="700" fill="#0f172a">Docker Multi-Stage Build</text>
+  <text x="520" y="147" text-anchor="middle" font-size="9.5" fill="#475569">FastAPI + Nginx React</text>
+  <line x1="610" y1="135" x2="650" y2="135" stroke="#334155" stroke-width="1.6" marker-end="url(#arrow)"/>
+  <rect x="650" y="110" width="190" height="50" rx="8" fill="#f0fdf4" stroke="#16a34a" stroke-width="1.6" filter="url(#shadow)"/>
+  <text x="745" y="131" text-anchor="middle" font-size="11.5" font-weight="700" fill="#0f172a">Staging / Production</text>
+  <text x="745" y="147" text-anchor="middle" font-size="9.5" fill="#475569">/health & /ready Probes</text>
+</svg>

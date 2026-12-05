@@ -1,0 +1,23 @@
+# SMARTCOURTROOM REPORT DATA (SOURCE OF TRUTH)
+
+- **Project Title:** AI-Powered SmartCourtroom
+- **Subtitle:** An Evidence-Grounded Hybrid RAG and Legal Intelligence Framework for Indian Judicial Documents
+- **Degree:** Bachelor of Technology in Computer Science & Engineering (AI & ML)
+- **Students:**
+  - `500123435` — Vansh Jain (B.Tech CSE AI & ML)
+  - `500123462` — Aagman Sharma (B.Tech CSE AI & ML)
+  - `500122484` — Hemang Singh (B.Tech CSE AI & ML)
+  - `500124263` — Krishna Mittal (B.Tech CSE AI & ML)
+- **Project Mentor:** Mr. Shriniwas S. Patil
+- **Cluster Head:** Dr. Saurabh Shanu
+- **Institution:** School of Computer Science, University of Petroleum & Energy Studies (UPES), Bidholi, Via Prem Nagar, Dehradun, Uttarakhand – 248007
+- **Submission Date:** December – 2026
+- **GitHub URL:** `https://github.com/KrishnaMittal4/ai-powered-smartcourtroom`
+- **Verified Production BGE + CrossEncoder Results (10-Judgment, 945-Chunk, 50-Query Subset):**
+  - `bm25`: P@5=0.0560, R@5=0.2800, MRR=0.2129, nDCG@5=0.2193, P95=12.68 ms
+  - `faiss` (`BAAI/bge-base-en-v1.5`): P@5=0.0560, R@5=0.2800, MRR=0.2044, nDCG@5=0.2194, P95=110.26 ms
+  - `hybrid_rrf`: P@5=0.0640, R@5=0.3200, MRR=0.2354, nDCG@5=0.2479, P95=114.47 ms
+  - `hybrid_reranked` (`BAAI/bge-reranker-base`): P@5=0.0800, R@5=0.4000, MRR=0.2621, nDCG@5=0.2913, P95=13763.89 ms
+- **Full Corpus:** 50 post-2020 Indian Supreme Court judgments, 1,434 pages, 3,807 chunks, 250 auto-generated queries (`BENCHMARK_INTEGRITY_REPORT.md`: `PASS`, 0 errors), 56 adversarial queries, 0 human-verified Gold queries (pending human review).
+- **Test Suites:** `test_phase1_adaptive_retrieval.py` (7/7), `test_phase2_legal_reliability.py` (4/4), `test_phase3_research_evaluation.py` (2/2), `test_phase4_production.py` (3/3), `test_evaluation_framework.py` (6/6), `test_5_phases.py` (5/5), `test_new_features.py` (12/12).
+- **Manual Confirmation Item:** Exact project start month/year in Candidate's Declaration (`[MONTH YEAR – December 2026]`).
