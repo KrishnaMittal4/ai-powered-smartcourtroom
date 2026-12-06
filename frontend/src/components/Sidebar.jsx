@@ -22,7 +22,6 @@ export default function Sidebar({
   onScanNotice,
   globalCorpusAvailable = false,
   onUploadResearch,
-  onEval,
 }) {
   const [tab, setTab] = useState('recent')
   const [filter, setFilter] = useState('')
@@ -90,17 +89,6 @@ export default function Sidebar({
         >
           <span className="nav-icon">🔍</span>
           <span>Legal Research</span>
-        </button>
-        <button
-          type="button"
-          className="nav-item-btn"
-          onClick={() => {
-            onEval?.()
-            onClose()
-          }}
-        >
-          <span className="nav-icon">📊</span>
-          <span>Research &amp; Evaluation</span>
         </button>
         <button
           type="button"
@@ -234,8 +222,8 @@ export default function Sidebar({
               {tab === 'saved'
                 ? 'Star an answer to keep it saved.'
                 : history.length
-                ? 'No matching questions found.'
-                : 'Your research questions will appear here.'}
+                  ? 'No matching questions found.'
+                  : 'Your research questions will appear here.'}
             </li>
           )}
           {items.map((h) => (
