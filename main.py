@@ -1996,7 +1996,6 @@ async def export_eval_artifact(filename: str):
     return FileResponse(path=str(path), filename=filename)
 
 
-<<<<<<< HEAD
 @app.post("/api/precedent-graph")
 async def generate_precedent_graph(payload: dict):
     """Build an Indian Legal Precedent Graph (FOLLOWED, DISTINGUISHED, REVERSED, OVERRULED, CITED)."""
@@ -2006,7 +2005,8 @@ async def generate_precedent_graph(payload: dict):
     if not isinstance(documents, list) or not documents:
         raise HTTPException(status_code=400, detail="documents list is required")
     return build_precedent_graph(documents)
-=======
+
+
 @app.get("/ready")
 async def readiness_check():
     """Lightweight readiness probe checking core subsystems without exposing secrets."""
@@ -2026,4 +2026,3 @@ async def readiness_check():
             "llm_provider": "READY" if llm_configured else "NOT_CONFIGURED",
         },
     }
->>>>>>> d614bfb (Complete Phases 1-4: Adaptive Retrieval, Legal Reliability, Research Evaluation, and Production CI/CD)
