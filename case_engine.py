@@ -632,6 +632,31 @@ def get_or_build_evidence_matrix(user_id: int, case_id: str):
     }
 
 
+def get_or_build_review_matrix(user_id: int, case_id: str, custom_parameters: Optional[List[str]] = None):
+    """Build Multi-Document Review Matrix across uploaded case documents."""
+    assert_case(user_id, case_id)
+    docs = list_documents(user_id, case_id)
+    intel_res = get_intelligence(user_id, case_id)
+    intel = intel_res.get("intelligence") or {}
+    chunks_by_doc: Dict[str, List[Dict[str, Any]]] = {}
+    for d in docs:
+        doc_id = str(d.get("id") or "")
+        doc_name = str(d.get("name") or "")
+        try:
+            from supabase_db import get_chunks_for_document
+            ch = get_chunks_for_document(case_id, doc_id) or []
+        except Exception:
+            ch = []
+        chunks_by_doc[doc_id or doc_name] = ch
+    from review_matrix import build_review_matrix
+    matrix = build_review_matrix(docs, chunks_by_doc=chunks_by_doc, intelligence=intel, custom_parameters=custom_parameters)
+    return {
+        **matrix,
+        "intelligence_status": intel_res.get("status", "ready"),
+        "stale": bool(intel_res.get("stale")),
+    }
+
+
 def get_or_build_transitions(user_id: int, case_id: str):
     """Derive statutory transitions (IPC/CrPC/IEA -> BNS/BNSS/BSA) from canonical Case Intelligence."""
     assert_case(user_id, case_id)

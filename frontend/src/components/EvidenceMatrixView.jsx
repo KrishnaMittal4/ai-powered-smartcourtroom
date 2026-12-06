@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { apiFetch } from '../lib/auth.js'
+import ReviewMatrixTable from './ReviewMatrixTable.jsx'
 
 const API_BASE = import.meta.env.VITE_API_BASE || import.meta.env.VITE_API_URL || 'http://localhost:8080'
 
@@ -31,6 +32,7 @@ export default function EvidenceMatrixView({
   const [quickFilter, setQuickFilter] = useState('ALL')
   const [sortBy, setSortBy] = useState('default')
   const [selectedRow, setSelectedRow] = useState(null)
+  const [matrixMode, setMatrixMode] = useState('documents')
 
   useEffect(() => {
     if (!caseId || analyzing) return
@@ -110,6 +112,34 @@ export default function EvidenceMatrixView({
     )
   }
 
+  if (matrixMode === 'documents') {
+    return (
+      <div className="contradictions-container">
+        <div style={{ display: 'flex', gap: '8px', marginBottom: '14px', flexWrap: 'wrap' }}>
+          <button
+            type="button"
+            className="btn-primary"
+            onClick={() => setMatrixMode('documents')}
+          >
+            ⊞ Document Review Matrix
+          </button>
+          <button
+            type="button"
+            className="btn-secondary"
+            onClick={() => setMatrixMode('claims')}
+          >
+            ⚖ Claim & Proof Matrix
+          </button>
+        </div>
+        <ReviewMatrixTable
+          caseId={caseId}
+          intelUpdated={intelUpdated}
+          onViewSource={onViewSource}
+        />
+      </div>
+    )
+  }
+
   if (rows.length === 0) {
     return (
       <div className="empty-graph-state">
@@ -127,6 +157,22 @@ export default function EvidenceMatrixView({
 
   return (
     <div className="contradictions-container">
+      <div style={{ display: 'flex', gap: '8px', marginBottom: '14px', flexWrap: 'wrap' }}>
+        <button
+          type="button"
+          className="btn-secondary"
+          onClick={() => setMatrixMode('documents')}
+        >
+          ⊞ Document Review Matrix
+        </button>
+        <button
+          type="button"
+          className="btn-primary"
+          onClick={() => setMatrixMode('claims')}
+        >
+          ⚖ Claim & Proof Matrix
+        </button>
+      </div>
       {(intelStatus === 'stale' || data?.stale) && (
         <div className="date-conflict-alert" style={{ marginBottom: '12px' }}>
           <span className="alert-icon">↻</span>

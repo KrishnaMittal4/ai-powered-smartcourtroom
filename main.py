@@ -466,6 +466,22 @@ def case_evidence_matrix_get(case_id: str, user: dict = Depends(current_user)):
     return get_or_build_evidence_matrix(user["id"], case_id)
 
 
+class ReviewMatrixRequest(BaseModel):
+    custom_parameters: List[str] = Field(default_factory=list)
+
+
+@app.get("/cases/{case_id}/review-matrix")
+def case_review_matrix_get(case_id: str, user: dict = Depends(current_user)):
+    from case_engine import get_or_build_review_matrix
+    return get_or_build_review_matrix(user["id"], case_id)
+
+
+@app.post("/cases/{case_id}/review-matrix")
+def case_review_matrix_post(case_id: str, req: ReviewMatrixRequest, user: dict = Depends(current_user)):
+    from case_engine import get_or_build_review_matrix
+    return get_or_build_review_matrix(user["id"], case_id, custom_parameters=req.custom_parameters)
+
+
 @app.get("/cases/{case_id}/transitions")
 def case_transitions_get(case_id: str, user: dict = Depends(current_user)):
     from case_engine import get_or_build_transitions

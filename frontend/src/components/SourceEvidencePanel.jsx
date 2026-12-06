@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 
 /**
  * Reusable Source Evidence Side Panel (Phase 1: Source Traceability)
@@ -12,6 +12,13 @@ export default function SourceEvidencePanel({
   onClose,
   onOpenPdf,
 }) {
+  const [splitScreen, setSplitScreen] = useState(true)
+  const [activeSourceIdx, setActiveSourceIdx] = useState(0)
+
+  useEffect(() => {
+    setActiveSourceIdx(0)
+  }, [source])
+
   useEffect(() => {
     if (!source) return
     const onKey = (e) => {
@@ -23,12 +30,14 @@ export default function SourceEvidencePanel({
 
   if (!source) return null
 
-  const docName = source.document_name || source.source_document || source.source_file || 'Unknown Document'
-  const page = source.page_number || source.page || null
-  const passage = source.passage || source.source_text || ''
-  const confidence = source.confidence != null ? Math.round(Number(source.confidence) * 100) : null
-  const linkedFinding = source.linked_finding || source.title || source.label || ''
   const sourcesList = Array.isArray(source.sources) && source.sources.length ? source.sources : null
+  const activeSrc = sourcesList ? (sourcesList[activeSourceIdx] || source) : source
+  const docName = activeSrc.document_name || activeSrc.source_document || activeSrc.source_file || source.document_name || 'Unknown Document'
+  const page = activeSrc.page_number || activeSrc.page || source.page_number || source.page || null
+  const passage = activeSrc.passage || activeSrc.source_text || source.passage || source.source_text || ''
+  const confidence = (activeSrc.confidence ?? source.confidence) != null ? Math.round(Number(activeSrc.confidence ?? source.confidence) * 100) : null
+  const linkedFinding = source.linked_finding || source.title || source.label || ''
+  const verificationStatus = activeSrc.status || source.status || (confidence != null && confidence >= 75 ? 'verified' : 'partial')
 
   const matchedDoc = docs.find((d) => {
     const dn = (d.name || '').toLowerCase()
@@ -40,6 +49,7 @@ export default function SourceEvidencePanel({
     <div className="doc-split-drawer-backdrop" onClick={onClose} role="presentation">
       <aside
         className="doc-split-drawer-panel page-enter"
+        style={splitScreen ? { width: 'min(92vw, 920px)', maxWidth: '920px' } : undefined}
         onClick={(e) => e.stopPropagation()}
         role="dialog"
         aria-label="Source Traceability Panel"
@@ -60,14 +70,56 @@ export default function SourceEvidencePanel({
               {confidence != null && (
                 <span className="drawer-page-chip">Confidence: {confidence}%</span>
               )}
+              <span
+                className="drawer-page-chip"
+                style={{
+                  background: verificationStatus === 'contradicted' ? 'rgba(220,38,38,0.15)' : 'rgba(16,185,129,0.15)',
+                  color: verificationStatus === 'contradicted' ? '#f87171' : '#34d399',
+                }}
+              >
+                {verificationStatus === 'contradicted' ? '⚠ Contradicted' : verificationStatus === 'verified' ? '✓ Verified' : '◐ Partial'}
+              </span>
             </div>
           </div>
-          <button type="button" className="drawer-close-btn" onClick={onClose} title="Close (Esc)">
-            ✕
-          </button>
+          <div style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
+            <button
+              type="button"
+              className="source-inspect-btn"
+              onClick={() => setSplitScreen((v) => !v)}
+              title="Toggle Split-Screen Evidence Viewer"
+            >
+              {splitScreen ? '◧ Compact' : '◫ Split View'}
+            </button>
+            <button type="button" className="drawer-close-btn" onClick={onClose} title="Close (Esc)">
+              ✕
+            </button>
+          </div>
         </header>
 
         <div className="doc-split-drawer-body">
+          {sourcesList && sourcesList.length > 1 && (
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '6px 10px', borderRadius: '8px', background: 'rgba(255,255,255,0.03)', border: '1px solid var(--rule)', marginBottom: '10px' }}>
+              <button
+                type="button"
+                className="source-inspect-btn"
+                disabled={activeSourceIdx === 0}
+                onClick={() => setActiveSourceIdx((i) => Math.max(0, i - 1))}
+              >
+                ← Prev Source
+              </button>
+              <span style={{ fontSize: '0.8rem', color: 'var(--ink-muted)' }}>
+                Source {activeSourceIdx + 1} of {sourcesList.length}
+              </span>
+              <button
+                type="button"
+                className="source-inspect-btn"
+                disabled={activeSourceIdx >= sourcesList.length - 1}
+                onClick={() => setActiveSourceIdx((i) => Math.min(sourcesList.length - 1, i + 1))}
+              >
+                Next Source →
+              </button>
+            </div>
+          )}
           {linkedFinding && (
             <div className="drawer-reason-card">
               <strong>Linked AI Finding</strong>
