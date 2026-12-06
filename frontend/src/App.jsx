@@ -14,7 +14,6 @@ import VoiceInput from './components/VoiceInput.jsx'
 import CaseWorkspace from './components/CaseWorkspace.jsx'
 import CasesDashboard from './components/CasesDashboard.jsx'
 import RagLab from './components/RagLab.jsx'
-import ResearchEvaluationDashboard from './components/ResearchEvaluationDashboard.jsx'
 import BnsLensModal from './components/BnsLensModal.jsx'
 import ScanNoticeModal from './components/ScanNoticeModal.jsx'
 import PwaInstallPrompt from './components/PwaInstallPrompt.jsx'
@@ -70,7 +69,6 @@ export default function App({ user, onLogout }) {
   const [useStreaming, setUseStreaming] = useLocal('smart-courtroom:streaming', true)
   const [ragInspector, setRagInspector] = useLocal('smart-courtroom:rag-inspector', false)
   const [ragLabOpen, setRagLabOpen] = useState(false)
-  const [evalOpen, setEvalOpen] = useState(false)
   const openRagLab = (e) => {
     e?.preventDefault?.()
     e?.stopPropagation?.()
@@ -131,7 +129,7 @@ export default function App({ user, onLogout }) {
   useEffect(() => { document.documentElement.dataset.accent = accent }, [accent])
   useEffect(() => { saveHistory(history, historyScope) }, [history, historyScope])
   useEffect(() => {
-    apiFetch(`${API_BASE}/cases`).then(r => r.json()).then(d => setCases(d.cases || [])).catch(() => {})
+    apiFetch(`${API_BASE}/cases`).then(r => r.json()).then(d => setCases(d.cases || [])).catch(() => { })
   }, [])
   useEffect(() => {
     localStorage.setItem(`smart-courtroom:active-case:${user.id}`, activeCaseId)
@@ -144,21 +142,21 @@ export default function App({ user, onLogout }) {
   async function makeCase() {
     const title = window.prompt('Case title (for example: State vs Sharma)')?.trim(); if (!title) return
     const description = window.prompt('Short case description (optional)') || ''
-    const r = await apiFetch(`${API_BASE}/cases`, { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({title,description}) })
+    const r = await apiFetch(`${API_BASE}/cases`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ title, description }) })
     const d = await r.json(); if (!r.ok) { setError(d.detail || 'Could not create case.'); return }
     await refreshCases(); setActiveCaseId(d.case.id)
   }
   async function removeActiveCase() {
     if (!activeCase || !window.confirm(`Delete case workspace “${activeCase.title}” and its private documents?`)) return
-    const r = await apiFetch(`${API_BASE}/cases/${activeCase.id}`, {method:'DELETE'}); if (!r.ok) return
+    const r = await apiFetch(`${API_BASE}/cases/${activeCase.id}`, { method: 'DELETE' }); if (!r.ok) return
     setActiveCaseId(''); await refreshCases()
   }
   async function deleteCaseById(caseId) {
-    const r = await apiFetch(`${API_BASE}/cases/${caseId}`, {method:'DELETE'})
-    if (!r.ok) { const d=await r.json().catch(()=>({})); throw new Error(d.detail || 'Could not delete case.') }
-    if (activeCaseId===caseId) setActiveCaseId('')
+    const r = await apiFetch(`${API_BASE}/cases/${caseId}`, { method: 'DELETE' })
+    if (!r.ok) { const d = await r.json().catch(() => ({})); throw new Error(d.detail || 'Could not delete case.') }
+    if (activeCaseId === caseId) setActiveCaseId('')
     await refreshCases()
-    setUploadStatus({type:'success',msg:'Case and its private workspace data were permanently deleted.'})
+    setUploadStatus({ type: 'success', msg: 'Case and its private workspace data were permanently deleted.' })
   }
 
   async function handleQuickPdfUpload(e) {
@@ -304,7 +302,7 @@ export default function App({ user, onLogout }) {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   // --- Query execution: PDF data if uploaded/active, else General Legal AI ---
@@ -530,9 +528,9 @@ export default function App({ user, onLogout }) {
     const seen = new Set()
     setUploadFiles(chosen.map(file => {
       let status = 'ready', note = 'Ready to index'
-      if (!file.name.toLowerCase().endsWith('.pdf') || file.type && file.type !== 'application/pdf') { status='invalid'; note='PDF files only' }
-      else if (seen.has(file.name)) { status='invalid'; note='Duplicate selection' }
-      else if (existingJudgments.has(file.name)) { status='exists'; note='Already in Knowledge Base' }
+      if (!file.name.toLowerCase().endsWith('.pdf') || file.type && file.type !== 'application/pdf') { status = 'invalid'; note = 'PDF files only' }
+      else if (seen.has(file.name)) { status = 'invalid'; note = 'Duplicate selection' }
+      else if (existingJudgments.has(file.name)) { status = 'exists'; note = 'Already in Knowledge Base' }
       seen.add(file.name)
       return { file, status, note }
     }))
@@ -540,24 +538,24 @@ export default function App({ user, onLogout }) {
 
   async function uploadStagedJudgments() {
     const candidates = uploadFiles.filter(x => x.status === 'ready' || (replaceExisting && x.status === 'exists'))
-    if (!candidates.length) { setUploadStatus({type:'info',msg:'Nothing new to upload.'}); return }
+    if (!candidates.length) { setUploadStatus({ type: 'info', msg: 'Nothing new to upload.' }); return }
     setUploading(true)
-    setUploadFiles(items => items.map(x => candidates.includes(x) ? {...x,status:'uploading',note: replaceExisting && x.status==='exists' ? 'Replacing…' : 'Indexing…'} : x))
+    setUploadFiles(items => items.map(x => candidates.includes(x) ? { ...x, status: 'uploading', note: replaceExisting && x.status === 'exists' ? 'Replacing…' : 'Indexing…' } : x))
     const formData = new FormData(); candidates.forEach(x => formData.append('files', x.file))
     try {
-      const res = await apiFetch(`${API_BASE}/upload?replace_existing=${replaceExisting ? 'true' : 'false'}`, {method:'POST',body:formData})
-      const data = await res.json().catch(()=>({}))
-      if (!res.ok) throw new Error(typeof data.detail==='string'?data.detail:`Upload failed (${res.status})`)
+      const res = await apiFetch(`${API_BASE}/upload?replace_existing=${replaceExisting ? 'true' : 'false'}`, { method: 'POST', body: formData })
+      const data = await res.json().catch(() => ({}))
+      if (!res.ok) throw new Error(typeof data.detail === 'string' ? data.detail : `Upload failed (${res.status})`)
       const uploaded = new Set(data.uploaded_files || [])
-      setUploadFiles(items => items.map(x => uploaded.has(x.file.name) ? {...x,status:'done',note:'Indexed successfully'} : x.status==='uploading' ? {...x,status:'exists',note:'Already in Knowledge Base'} : x))
-      setHealth(prev=>({...prev,chunks:data.total_chunks}))
-      setUploadStatus({type: uploaded.size ? 'success':'info', msg: uploaded.size ? `${uploaded.size} judgment PDF${uploaded.size===1?'':'s'} added to the Legal Knowledge Base.` : 'No new judgments were added.'})
-      if (data.suggested_questions?.length) setCustomExamples({filename:data.source_filename || [...uploaded][0] || 'Uploaded Document',questions:data.suggested_questions})
-      setTimeout(()=>setUploadStatus(null),4500)
-    } catch(err) {
-      setUploadFiles(items=>items.map(x=>x.status==='uploading'?{...x,status:'error',note:err.message}:x))
-      setUploadStatus({type:'error',msg:err.message})
-    } finally { setUploading(false); if(fileInputRef.current) fileInputRef.current.value='' }
+      setUploadFiles(items => items.map(x => uploaded.has(x.file.name) ? { ...x, status: 'done', note: 'Indexed successfully' } : x.status === 'uploading' ? { ...x, status: 'exists', note: 'Already in Knowledge Base' } : x))
+      setHealth(prev => ({ ...prev, chunks: data.total_chunks }))
+      setUploadStatus({ type: uploaded.size ? 'success' : 'info', msg: uploaded.size ? `${uploaded.size} judgment PDF${uploaded.size === 1 ? '' : 's'} added to the Legal Knowledge Base.` : 'No new judgments were added.' })
+      if (data.suggested_questions?.length) setCustomExamples({ filename: data.source_filename || [...uploaded][0] || 'Uploaded Document', questions: data.suggested_questions })
+      setTimeout(() => setUploadStatus(null), 4500)
+    } catch (err) {
+      setUploadFiles(items => items.map(x => x.status === 'uploading' ? { ...x, status: 'error', note: err.message } : x))
+      setUploadStatus({ type: 'error', msg: err.message })
+    } finally { setUploading(false); if (fileInputRef.current) fileInputRef.current.value = '' }
   }
 
 
@@ -577,14 +575,14 @@ export default function App({ user, onLogout }) {
         </div>
         <div className="top-right">
           <div className="product-mode-nav" role="tablist" aria-label="LEXAI mode">
-            <button className={appMode==='research'?'active':''} onClick={()=>{setAppMode('research');setCitizenResult(null);setActiveCaseId('');setCasesOpen(false)}}>Advocate Research</button>
-            <button className={appMode==='citizen'?'active':''} onClick={()=>{setAppMode('citizen');setActiveCaseId('');setCasesOpen(false);setError(null)}}>Citizen Advisor</button>
+            <button className={appMode === 'research' ? 'active' : ''} onClick={() => { setAppMode('research'); setCitizenResult(null); setActiveCaseId(''); setCasesOpen(false) }}>Advocate Research</button>
+            <button className={appMode === 'citizen' ? 'active' : ''} onClick={() => { setAppMode('citizen'); setActiveCaseId(''); setCasesOpen(false); setError(null) }}>Citizen Advisor</button>
           </div>
           <button className="btn-quiet header-tool-btn" onClick={() => setBnsLensOpen(true)} title="BNS ↔ IPC Cross-Reference Lens">⚖️ BNS Lens</button>
           <button className="btn-quiet header-tool-btn" onClick={() => setScanNoticeOpen(true)} title="Scan & Analyze Legal Notice or Contract">📄 Scan Notice</button>
           <PwaInstallPrompt inHeaderOnly />
-          <input type="file" ref={fileInputRef} onChange={(e)=>stageJudgments(e.target.files)} multiple accept=".pdf" style={{display:'none'}} />
-          <div className="health-wrap"><button className={`status ${health.state}`} onClick={()=>setHealthOpen(v=>!v)} title="System status"><i aria-hidden="true" />{health.state==='ok'?'System':health.state==='down'?'Offline':'Connecting'}</button>{healthOpen&&<div className="health-popover"><b>LEXAI System</b><div><span>Legal Knowledge Base</span><strong className={health.state==='ok'?'ok':'warn'}>{health.state==='ok'?'Indexed & Ready':'Unavailable'}</strong></div><div><span>Groq</span><strong className={health.providers?.groq?.configured?'ok':'warn'}>{health.providers?.groq?.configured?'Configured':'Not configured'}</strong></div><div><span>Gemini</span><strong className={health.providers?.gemini?.configured&&health.providers?.gemini?.sdk_available?'ok':'warn'}>{health.providers?.gemini?.configured?(health.providers?.gemini?.sdk_available?'Configured':'SDK issue'):'Not configured'}</strong></div><small>Health view does not consume provider quota.</small></div>}</div>
+          <input type="file" ref={fileInputRef} onChange={(e) => stageJudgments(e.target.files)} multiple accept=".pdf" style={{ display: 'none' }} />
+          <div className="health-wrap"><button className={`status ${health.state}`} onClick={() => setHealthOpen(v => !v)} title="System status"><i aria-hidden="true" />{health.state === 'ok' ? 'System' : health.state === 'down' ? 'Offline' : 'Connecting'}</button>{healthOpen && <div className="health-popover"><b>LEXAI System</b><div><span>Legal Knowledge Base</span><strong className={health.state === 'ok' ? 'ok' : 'warn'}>{health.state === 'ok' ? 'Indexed & Ready' : 'Unavailable'}</strong></div><div><span>Groq</span><strong className={health.providers?.groq?.configured ? 'ok' : 'warn'}>{health.providers?.groq?.configured ? 'Configured' : 'Not configured'}</strong></div><div><span>Gemini</span><strong className={health.providers?.gemini?.configured && health.providers?.gemini?.sdk_available ? 'ok' : 'warn'}>{health.providers?.gemini?.configured ? (health.providers?.gemini?.sdk_available ? 'Configured' : 'SDK issue') : 'Not configured'}</strong></div><small>Health view does not consume provider quota.</small></div>}</div>
           <div className="user-chip" title={user.email}><span className="user-avatar">{(user.name || user.email).charAt(0).toUpperCase()}</span><span className="user-chip-text"><b>{user.name}</b><small>{user.email}</small></span></div>
           <button className="btn-quiet" onClick={onLogout} title="Sign out">Sign out</button>
           <button className="btn-quiet" onClick={() => setShortcuts(true)} aria-label="Keyboard shortcuts" title="Keyboard shortcuts (?)">?</button>
@@ -614,77 +612,76 @@ export default function App({ user, onLogout }) {
           appMode={appMode}
           setAppMode={setAppMode}
           globalCorpusAvailable={globalCorpusAvailable}
-          onUploadResearch={()=>{setAppMode('research');setActiveCaseId('');setCasesOpen(false);setTimeout(()=>quickPdfInputRef.current?.click(),50)}}
-          onGlobal={()=>{setAppMode('research');setActiveCaseId('');setCasesOpen(false);newResearch()}}
-          onCases={(tab)=>{setAppMode('research');setActiveCaseId('');setCasesOpen(true);if(typeof tab==='string') setInitialCaseTab(tab);setActiveId(null);setCitizenResult(null)}}
-          onNewCase={()=>{setAppMode('research');setCasesOpen(true);makeCase()}}
-          onMoot={(mode)=>{setMootQuery(question||'');setMootOpen(true)}}
-          onDraft={()=>{setDraftPrefill(null);setCitizenDraftOpen(true)}}
-          onBnsLens={()=>setBnsLensOpen(true)}
-          onScanNotice={()=>setScanNoticeOpen(true)}
-          onEval={()=>setEvalOpen(true)}
+          onUploadResearch={() => { setAppMode('research'); setActiveCaseId(''); setCasesOpen(false); setTimeout(() => quickPdfInputRef.current?.click(), 50) }}
+          onGlobal={() => { setAppMode('research'); setActiveCaseId(''); setCasesOpen(false); newResearch() }}
+          onCases={(tab) => { setAppMode('research'); setActiveCaseId(''); setCasesOpen(true); if (typeof tab === 'string') setInitialCaseTab(tab); setActiveId(null); setCitizenResult(null) }}
+          onNewCase={() => { setAppMode('research'); setCasesOpen(true); makeCase() }}
+          onMoot={(mode) => { setMootQuery(question || ''); setMootOpen(true) }}
+          onDraft={() => { setDraftPrefill(null); setCitizenDraftOpen(true) }}
+          onBnsLens={() => setBnsLensOpen(true)}
+          onScanNotice={() => setScanNoticeOpen(true)}
         />
         {menu && <div className="scrim" onClick={() => setMenu(false)} />}
 
         <main className="main" id="main-content" tabIndex={-1}>
           {/* Show the compact ask bar only when viewing results */}
           {(entry || loading || error) && (
-          <form className="ask" onSubmit={submit} role="search">
-            <div className="ask-row">
-              <input
-                ref={inputRef}
-                type="text"
-                value={question}
-                onChange={(e) => setQuestion(e.target.value)}
-                placeholder="Ask a legal question  ( press / to focus )"
-                aria-label="Legal question"
-              />
-              <VoiceInput
-                value={question}
-                onTranscript={(text) => setQuestion(text)}
-                disabled={loading || citizenLoading}
-              />
-              <button className="btn-primary" type="submit" disabled={loading || question.trim().length < 3}>{loading ? 'Researching…' : 'Ask'}</button>
-              <button type="button" className="btn-quiet" onClick={() => setSettingsOpen((s) => !s)} aria-expanded={settingsOpen}>Options</button>
-            </div>
-            {settingsOpen && (
-              <div className="options">
-                <label className="check">
-                  <input type="checkbox" checked={verify} onChange={(e) => setVerify(e.target.checked)} />
-                  {activeCaseId ? 'Verify citations against uploaded case PDF' : 'Verify legal citations and propositions'}
-                </label>
-                <label className="check">
-                  <input type="checkbox" checked={useStreaming} onChange={(e) => setUseStreaming(e.target.checked)} />
-                  Stream answer as it is generated
-                </label>
-                <div className="appearance-setting">
-                  <div className="appearance-heading"><div><b>Appearance</b><small>Accent color</small></div><span className="accent-current">{accent}</span></div>
-                  <div className="accent-picker" role="radiogroup" aria-label="Accent color">
-                    {[
-                      ['indigo','#6366f1'],['blue','#3b82f6'],['emerald','#22c55e'],
-                      ['teal','#14b8a6'],['purple','#8b5cf6'],['gold','#f59e0b']
-                    ].map(([name,color]) => (
-                      <button key={name} type="button" role="radio" aria-checked={accent===name}
-                        className={`accent-swatch ${accent===name?'active':''}`}
-                        onClick={()=>setAccent(name)} title={`${name[0].toUpperCase()+name.slice(1)} accent`}>
-                        <span style={{background:color}} />{name}
-                      </button>
-                    ))}
-                  </div>
-                  <small className="appearance-note">Green, amber and red remain reserved for verification, warnings and errors.</small>
-                </div>
-                {developerToolsAvailable && globalCorpusAvailable && <details className="rag-inspector-settings" open={ragInspector}>
-                  <summary onClick={(e)=>{e.preventDefault();setRagInspector(!ragInspector)}}>Developer · RAG Inspector</summary>
-                  <p>Technical retrieval controls are hidden from normal research. Use these for evaluation and viva demonstrations.</p>
-                  <div className="rag-lab-launch-row">
-                    <button type="button" className="btn-primary rag-lab-launch" onMouseDown={(e)=>e.stopPropagation()} onClick={openRagLab}>Open RAG Lab</button>
-                    <small>Inspector · 100-question benchmark · Adaptive V4.1</small>
-                  </div>
-                  <label>Retrieved candidates: <b>{topK}</b><input type="range" min="1" max="10" value={topK} onChange={(e) => setTopK(Number(e.target.value))} /></label>
-                </details>}
+            <form className="ask" onSubmit={submit} role="search">
+              <div className="ask-row">
+                <input
+                  ref={inputRef}
+                  type="text"
+                  value={question}
+                  onChange={(e) => setQuestion(e.target.value)}
+                  placeholder="Ask a legal question  ( press / to focus )"
+                  aria-label="Legal question"
+                />
+                <VoiceInput
+                  value={question}
+                  onTranscript={(text) => setQuestion(text)}
+                  disabled={loading || citizenLoading}
+                />
+                <button className="btn-primary" type="submit" disabled={loading || question.trim().length < 3}>{loading ? 'Researching…' : 'Ask'}</button>
+                <button type="button" className="btn-quiet" onClick={() => setSettingsOpen((s) => !s)} aria-expanded={settingsOpen}>Options</button>
               </div>
-            )}
-          </form>
+              {settingsOpen && (
+                <div className="options">
+                  <label className="check">
+                    <input type="checkbox" checked={verify} onChange={(e) => setVerify(e.target.checked)} />
+                    {activeCaseId ? 'Verify citations against uploaded case PDF' : 'Verify legal citations and propositions'}
+                  </label>
+                  <label className="check">
+                    <input type="checkbox" checked={useStreaming} onChange={(e) => setUseStreaming(e.target.checked)} />
+                    Stream answer as it is generated
+                  </label>
+                  <div className="appearance-setting">
+                    <div className="appearance-heading"><div><b>Appearance</b><small>Accent color</small></div><span className="accent-current">{accent}</span></div>
+                    <div className="accent-picker" role="radiogroup" aria-label="Accent color">
+                      {[
+                        ['indigo', '#6366f1'], ['blue', '#3b82f6'], ['emerald', '#22c55e'],
+                        ['teal', '#14b8a6'], ['purple', '#8b5cf6'], ['gold', '#f59e0b']
+                      ].map(([name, color]) => (
+                        <button key={name} type="button" role="radio" aria-checked={accent === name}
+                          className={`accent-swatch ${accent === name ? 'active' : ''}`}
+                          onClick={() => setAccent(name)} title={`${name[0].toUpperCase() + name.slice(1)} accent`}>
+                          <span style={{ background: color }} />{name}
+                        </button>
+                      ))}
+                    </div>
+                    <small className="appearance-note">Green, amber and red remain reserved for verification, warnings and errors.</small>
+                  </div>
+                  {developerToolsAvailable && globalCorpusAvailable && <details className="rag-inspector-settings" open={ragInspector}>
+                    <summary onClick={(e) => { e.preventDefault(); setRagInspector(!ragInspector) }}>Developer · RAG Inspector</summary>
+                    <p>Technical retrieval controls are hidden from normal research. Use these for evaluation and viva demonstrations.</p>
+                    <div className="rag-lab-launch-row">
+                      <button type="button" className="btn-primary rag-lab-launch" onMouseDown={(e) => e.stopPropagation()} onClick={openRagLab}>Open RAG Lab</button>
+                      <small>Inspector · 100-question benchmark · Adaptive V4.1</small>
+                    </div>
+                    <label>Retrieved candidates: <b>{topK}</b><input type="range" min="1" max="10" value={topK} onChange={(e) => setTopK(Number(e.target.value))} /></label>
+                  </details>}
+                </div>
+              )}
+            </form>
           )}
 
           {error && (
@@ -699,15 +696,15 @@ export default function App({ user, onLogout }) {
           )}
 
           {!loading && !citizenLoading && !entry && !citizenResult && !error && casesOpen && (
-            <CasesDashboard cases={cases} onCreate={makeCase} onDelete={deleteCaseById} onOpen={(id)=>{setActiveCaseId(id);setCasesOpen(false)}} />
+            <CasesDashboard cases={cases} onCreate={makeCase} onDelete={deleteCaseById} onOpen={(id) => { setActiveCaseId(id); setCasesOpen(false) }} />
           )}
           {!loading && !citizenLoading && !entry && !citizenResult && !error && activeCase && !casesOpen && (
             <CaseWorkspace
               activeCase={activeCase}
-              capabilities={health.capabilities||{}}
+              capabilities={health.capabilities || {}}
               onCaseChanged={refreshCases}
-              onBack={()=>{setActiveCaseId('');setCasesOpen(true);setInitialCaseTab('overview');setInitialCaseMode(null)}}
-              onDeleteCase={()=>deleteCaseById(activeCase.id)}
+              onBack={() => { setActiveCaseId(''); setCasesOpen(true); setInitialCaseTab('overview'); setInitialCaseMode(null) }}
+              onDeleteCase={() => deleteCaseById(activeCase.id)}
               initialTab={initialCaseTab}
               initialQuestion={question}
               initialMode={initialCaseMode}
@@ -911,8 +908,8 @@ export default function App({ user, onLogout }) {
                   {(appMode === 'citizen'
                     ? CITIZEN_EXAMPLES
                     : customExamples?.questions?.length
-                    ? customExamples.questions
-                    : EXAMPLES
+                      ? customExamples.questions
+                      : EXAMPLES
                   ).map((ex) => (
                     <TiltCard
                       key={ex}
@@ -984,15 +981,8 @@ export default function App({ user, onLogout }) {
           </footer>
         </main>
       </div>
-      {globalCorpusAvailable && uploadOpen && <div className="modal-backdrop" onMouseDown={(e)=>{if(e.target===e.currentTarget&&!uploading)setUploadOpen(false)}}><section className="judgment-upload-modal" role="dialog" aria-modal="true" aria-label="Upload judgments"><header><div><span className="eyebrow">LEGAL KNOWLEDGE BASE</span><h2>Upload Judgments</h2><p>Add PDF judgments without exposing raw indexed passages.</p></div><button className="modal-close" disabled={uploading} onClick={()=>setUploadOpen(false)}>✕</button></header><button className="judgment-dropzone" type="button" onClick={()=>fileInputRef.current?.click()} onDragOver={(e)=>e.preventDefault()} onDrop={(e)=>{e.preventDefault();stageJudgments(e.dataTransfer.files)}} disabled={uploading}><span>📄</span><b>Select judgment PDFs</b><small>PDF only · duplicates are detected before indexing</small></button>{uploadFiles.length>0&&<div className="judgment-file-list">{uploadFiles.map((x,i)=><div className={`judgment-file-row ${x.status}`} key={`${x.file.name}-${i}`}><span className="file-icon">📄</span><div><b>{x.file.name}</b><small>{(x.file.size/1024/1024).toFixed(2)} MB · {x.note}</small></div><span className="file-state">{x.status==='done'?'✓':x.status==='uploading'?'…':x.status==='exists'?'↻':x.status==='error'?'!':x.status==='invalid'?'×':'Ready'}</span></div>)}</div>}{uploadFiles.some(x=>x.status==='exists')&&<label className="replace-check"><input type="checkbox" checked={replaceExisting} onChange={e=>setReplaceExisting(e.target.checked)}/><span><b>Replace existing judgments</b><small>Re-index selected files that already exist. Existing corpus entries are replaced, not duplicated.</small></span></label>}<footer><button className="btn-quiet" disabled={uploading} onClick={()=>setUploadOpen(false)}>Close</button><button className="btn-primary" disabled={uploading||!uploadFiles.some(x=>x.status==='ready'||(replaceExisting&&x.status==='exists'))} onClick={uploadStagedJudgments}>{uploading?'Indexing…':'Add to Knowledge Base'}</button></footer></section></div>}
-      {developerToolsAvailable && globalCorpusAvailable && <RagLab open={ragLabOpen} onClose={()=>setRagLabOpen(false)} initialQuery={question} />}
-      {evalOpen && (
-        <div className="modal-backdrop" style={{ zIndex: 1200, overflowY: 'auto', alignItems: 'flex-start', paddingTop: 24 }}>
-          <div style={{ width: '95%', maxWidth: 1240, background: '#0f172a', borderRadius: 12, border: '1px solid rgba(255,255,255,0.12)', margin: '0 auto 40px auto' }}>
-            <ResearchEvaluationDashboard apiBase={API_BASE} onBack={() => setEvalOpen(false)} />
-          </div>
-        </div>
-      )}
+      {globalCorpusAvailable && uploadOpen && <div className="modal-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget && !uploading) setUploadOpen(false) }}><section className="judgment-upload-modal" role="dialog" aria-modal="true" aria-label="Upload judgments"><header><div><span className="eyebrow">LEGAL KNOWLEDGE BASE</span><h2>Upload Judgments</h2><p>Add PDF judgments without exposing raw indexed passages.</p></div><button className="modal-close" disabled={uploading} onClick={() => setUploadOpen(false)}>✕</button></header><button className="judgment-dropzone" type="button" onClick={() => fileInputRef.current?.click()} onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); stageJudgments(e.dataTransfer.files) }} disabled={uploading}><span>📄</span><b>Select judgment PDFs</b><small>PDF only · duplicates are detected before indexing</small></button>{uploadFiles.length > 0 && <div className="judgment-file-list">{uploadFiles.map((x, i) => <div className={`judgment-file-row ${x.status}`} key={`${x.file.name}-${i}`}><span className="file-icon">📄</span><div><b>{x.file.name}</b><small>{(x.file.size / 1024 / 1024).toFixed(2)} MB · {x.note}</small></div><span className="file-state">{x.status === 'done' ? '✓' : x.status === 'uploading' ? '…' : x.status === 'exists' ? '↻' : x.status === 'error' ? '!' : x.status === 'invalid' ? '×' : 'Ready'}</span></div>)}</div>}{uploadFiles.some(x => x.status === 'exists') && <label className="replace-check"><input type="checkbox" checked={replaceExisting} onChange={e => setReplaceExisting(e.target.checked)} /><span><b>Replace existing judgments</b><small>Re-index selected files that already exist. Existing corpus entries are replaced, not duplicated.</small></span></label>}<footer><button className="btn-quiet" disabled={uploading} onClick={() => setUploadOpen(false)}>Close</button><button className="btn-primary" disabled={uploading || !uploadFiles.some(x => x.status === 'ready' || (replaceExisting && x.status === 'exists'))} onClick={uploadStagedJudgments}>{uploading ? 'Indexing…' : 'Add to Knowledge Base'}</button></footer></section></div>}
+      {developerToolsAvailable && globalCorpusAvailable && <RagLab open={ragLabOpen} onClose={() => setRagLabOpen(false)} initialQuery={question} />}
       {shortcuts && <Shortcuts onClose={() => setShortcuts(false)} />}
       <MootCourtModal
         isOpen={mootOpen}
