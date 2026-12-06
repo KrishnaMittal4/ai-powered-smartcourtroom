@@ -1,5 +1,6 @@
 """Free-tier optimized single-run Case Intelligence Engine."""
 import hashlib, json, logging, os, re, sqlite3, time
+from typing import Any, Dict, List, Optional
 from fastapi import HTTPException
 from pydantic import BaseModel, Field
 from case_workspace import DB_PATH, assert_case, list_documents

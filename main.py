@@ -467,7 +467,7 @@ def case_evidence_matrix_get(case_id: str, user: dict = Depends(current_user)):
 
 
 class ReviewMatrixRequest(BaseModel):
-    custom_parameters: List[str] = Field(default_factory=list)
+    custom_parameters: list[str] = Field(default_factory=list)
 
 
 @app.get("/cases/{case_id}/review-matrix")
