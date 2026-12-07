@@ -8,6 +8,7 @@ import ContradictionsView from './ContradictionsView.jsx'
 import SourceEvidencePanel from './SourceEvidencePanel.jsx'
 import EvidenceGapsView from './EvidenceGapsView.jsx'
 import EvidenceMatrixView from './EvidenceMatrixView.jsx'
+import EvidenceAuthenticityView from './EvidenceAuthenticityView.jsx'
 import CaseTransitionsView from './CaseTransitionsView.jsx'
 import IntelligenceChangesView from './IntelligenceChangesView.jsx'
 
@@ -19,6 +20,7 @@ const NAV = [
   ['ask', 'Ask LEXAI', '✦'],
   ['evidence_graph', 'Evidence Graph', '🕸️'],
   ['evidence_matrix', 'Evidence Matrix', '⊞'],
+  ['evidence_integrity', 'Evidence Integrity', '🛡️'],
   ['evidence_gaps', 'Evidence Gaps', '⊘'],
   ['timeline', 'Timeline', '◷'],
   ['evidence', 'Evidence Board', '◇'],
@@ -35,7 +37,7 @@ const NAV = [
 
 const GROUPS = [
   ['CASE', ['overview', 'documents', 'ask']],
-  ['INTELLIGENCE', ['evidence_graph', 'evidence_matrix', 'evidence_gaps', 'timeline', 'evidence', 'contradictions', 'transitions', 'changes', 'issues']],
+  ['INTELLIGENCE', ['evidence_graph', 'evidence_matrix', 'evidence_integrity', 'evidence_gaps', 'timeline', 'evidence', 'contradictions', 'transitions', 'changes', 'issues']],
   ['ADVOCACY', ['arguments', 'moot']],
   ['WORK PRODUCT', ['research', 'brief']],
   ['', ['settings']],
@@ -1240,6 +1242,14 @@ export default function CaseWorkspace({
                 }}
               />
             </div>
+          )}
+
+          {/* EVIDENCE INTEGRITY */}
+          {tab === 'evidence_integrity' && (
+            <section className="tab-panel active">
+              <SectionTitle eyebrow="STAGE 1: EVIDENCE TRUST" title="Evidence Authenticity & Integrity" />
+              <EvidenceAuthenticityView caseId={activeCaseId} />
+            </section>
           )}
 
           {/* EVIDENCE MATRIX (PHASE 3) */}

@@ -440,3 +440,15 @@ All derived Case Intelligence views share **one canonical Case Intelligence anal
 This software, source code, UI/UX design, documentation, and associated brand assets are the intellectual property of **Krishna Mittal**.
 
 All rights are reserved. No part of this repository, application, website, or codebase may be copied, reproduced, distributed, modified, mirrored, hosted, published, reverse engineered, decompiled, or transmitted in any form or by any means (electronic, mechanical, recording, or otherwise) without prior explicit written permission from the copyright holder.
+
+
+## Evidence Authenticity & AI-Manipulation Risk Analyzer
+
+SmartCourtroom includes a **Stage 1: Evidence Trust** forensic-support and risk-screening module integrated into the private Case Workspace (`Evidence Integrity` tab):
+
+- **Evidence Identity & Integrity:** Assigns stable `EVD-{CASE_ID}-{SEQUENCE}` IDs and verifies SHA-256 hashes against ingestion (`Integrity verified since upload` vs `Integrity warning`).
+- **Content-Type Router & Metadata Analysis:** Inspects EXIF metadata for images (Pillow) and document metadata/signatures/encryption for PDFs (PyMuPDF), with extensible interfaces for audio/video.
+- **Provenance & Synthetic Signals:** Checks digital signature / C2PA availability without fabricating credentials, and treats synthetic-content signals as one non-definitive indicator.
+- **Multi-Signal Risk & Human Review:** Aggregates integrity, provenance, metadata, synthetic/manipulation signals, cross-document corroboration, and timeline consistency into `NO_SIGNIFICANT_INDICATORS`, `REVIEW_SUGGESTED`, `HIGH_PRIORITY_REVIEW`, or `INCONCLUSIVE`, with mandatory human-review actions.
+
+> **Limitation:** *This feature provides automated risk indicators and does not determine legal authenticity, forgery, admissibility, or authorship.*

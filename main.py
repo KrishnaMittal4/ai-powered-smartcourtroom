@@ -482,6 +482,105 @@ def case_review_matrix_post(case_id: str, req: ReviewMatrixRequest, user: dict =
     return get_or_build_review_matrix(user["id"], case_id, custom_parameters=req.custom_parameters)
 
 
+class EvidenceReviewRequest(BaseModel):
+    action: str = Field(..., min_length=2, max_length=64)
+    note: str = Field(default="", max_length=2000)
+
+
+@app.post("/cases/{case_id}/evidence/{evidence_id}/analyze-authenticity")
+def analyze_evidence_authenticity(case_id: str, evidence_id: str, user: dict = Depends(current_user)):
+    from case_workspace import assert_case, get_document_path, list_documents
+    from evidence_authenticity import ANALYSIS_VERSION, analyze_evidence_file, compute_sha256_file
+    from evidence_authenticity_store import get_cached_analysis, save_analysis
+
+    assert_case(user["id"], case_id)
+    docs = list_documents(user["id"], case_id)
+    doc = next((d for d in docs if str(d.get("id")) == evidence_id), None)
+    if not doc:
+        raise HTTPException(status_code=404, detail="Evidence document not found")
+
+    file_path, original_name = get_document_path(user["id"], case_id, evidence_id)
+    current_sha = compute_sha256_file(file_path)
+    cached = get_cached_analysis(user["id"], case_id, evidence_id, current_sha, ANALYSIS_VERSION)
+    if cached:
+        return cached
+
+    result = analyze_evidence_file(
+        evidence_id=evidence_id,
+        case_id=case_id,
+        user_id=user["id"],
+        filename=original_name,
+        file_path=file_path,
+        original_sha256=doc.get("file_hash"),
+    )
+    analysis_id = save_analysis(user["id"], case_id, result)
+    result["analysis_id"] = analysis_id
+    return result
+
+
+@app.get("/cases/{case_id}/evidence/{evidence_id}/authenticity")
+def get_evidence_authenticity(case_id: str, evidence_id: str, user: dict = Depends(current_user)):
+    from case_workspace import assert_case
+    from evidence_authenticity_store import get_latest_analysis
+
+    assert_case(user["id"], case_id)
+    res = get_latest_analysis(user["id"], case_id, evidence_id)
+    if not res:
+        raise HTTPException(status_code=404, detail="Authenticity analysis not yet run for this evidence")
+    return res
+
+
+@app.post("/cases/{case_id}/evidence/{evidence_id}/verify-integrity")
+def verify_evidence_integrity(case_id: str, evidence_id: str, user: dict = Depends(current_user)):
+    from case_workspace import assert_case, get_document_path, list_documents
+    from evidence_authenticity import compute_sha256_file, verify_integrity
+
+    assert_case(user["id"], case_id)
+    docs = list_documents(user["id"], case_id)
+    doc = next((d for d in docs if str(d.get("id")) == evidence_id), None)
+    if not doc:
+        raise HTTPException(status_code=404, detail="Evidence document not found")
+    file_path, _ = get_document_path(user["id"], case_id, evidence_id)
+    current_sha = compute_sha256_file(file_path)
+    return {
+        "evidence_id": evidence_id,
+        "original_sha256": doc.get("file_hash"),
+        "current_sha256": current_sha,
+        **verify_integrity(doc.get("file_hash"), current_sha),
+    }
+
+
+@app.post("/cases/{case_id}/evidence/{evidence_id}/review")
+def review_evidence_authenticity(case_id: str, evidence_id: str, req: EvidenceReviewRequest, user: dict = Depends(current_user)):
+    from case_workspace import assert_case
+    from evidence_authenticity_store import get_latest_analysis, save_review
+
+    assert_case(user["id"], case_id)
+    latest = get_latest_analysis(user["id"], case_id, evidence_id)
+    analysis_id = (latest or {}).get("analysis_id") or evidence_id
+    return save_review(user["id"], case_id, evidence_id, analysis_id, req.action, req.note)
+
+
+@app.get("/cases/{case_id}/evidence-authenticity-summary")
+def get_case_evidence_authenticity_summary(case_id: str, user: dict = Depends(current_user)):
+    from case_workspace import assert_case, list_documents
+    from evidence_authenticity_store import get_latest_analysis
+
+    assert_case(user["id"], case_id)
+    docs = list_documents(user["id"], case_id)
+    items = []
+    for idx, d in enumerate(docs, start=1):
+        evd_id = str(d.get("id"))
+        latest = get_latest_analysis(user["id"], case_id, evd_id)
+        items.append({
+            "document_id": evd_id,
+            "filename": d.get("name"),
+            "file_hash": d.get("file_hash"),
+            "analysis": latest,
+        })
+    return {"case_id": case_id, "items": items}
+
+
 @app.get("/cases/{case_id}/transitions")
 def case_transitions_get(case_id: str, user: dict = Depends(current_user)):
     from case_engine import get_or_build_transitions
