@@ -1246,10 +1246,10 @@ export default function CaseWorkspace({
 
           {/* EVIDENCE INTEGRITY */}
           {tab === 'evidence_integrity' && (
-            <section className="tab-panel active">
+            <div className="case-panel-v3">
               <SectionTitle eyebrow="STAGE 1: EVIDENCE TRUST" title="Evidence Authenticity & Integrity" />
-              <EvidenceAuthenticityView caseId={activeCaseId} />
-            </section>
+              <EvidenceAuthenticityView caseId={activeCase.id} />
+            </div>
           )}
 
           {/* EVIDENCE MATRIX (PHASE 3) */}
