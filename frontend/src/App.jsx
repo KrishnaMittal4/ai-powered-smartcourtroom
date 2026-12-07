@@ -996,10 +996,25 @@ export default function App({ user, onLogout }) {
         open={bnsLensOpen}
         onClose={() => setBnsLensOpen(false)}
       />
+      {evidenceIntegrityOpen && (
+        <div className="doc-split-drawer-backdrop" onClick={() => setEvidenceIntegrityOpen(false)} role="presentation">
+          <aside className="doc-split-drawer-panel page-enter" style={{ width: 'min(94vw, 960px)', maxWidth: '960px' }} onClick={(e) => e.stopPropagation()} role="dialog" aria-label="Evidence Integrity">
+            <header className="doc-split-drawer-header">
+              <div>
+                <div className="drawer-eyebrow"><span>🛡️</span><span>STAGE 1: EVIDENCE TRUST</span></div>
+                <h3 className="drawer-title">Evidence Authenticity & Integrity</h3>
+              </div>
+              <button type="button" className="drawer-close-btn" onClick={() => setEvidenceIntegrityOpen(false)}>✕</button>
+            </header>
+            <div className="doc-split-drawer-body">
+              <EvidenceAuthenticityView />
+            </div>
+          </aside>
+        </div>
+      )}
       <ScanNoticeModal
         open={scanNoticeOpen}
         onClose={() => setScanNoticeOpen(false)}
-        onOpenDraft={(prefill) => {
         onOpenDraft={(prefill) => {
           setDraftPrefill(prefill)
           setCitizenDraftOpen(true)
