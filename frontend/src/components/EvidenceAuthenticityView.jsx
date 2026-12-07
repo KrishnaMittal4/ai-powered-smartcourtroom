@@ -122,7 +122,17 @@ export default function EvidenceAuthenticityView({ caseId }) {
                   <div>File Integrity: <strong style={{ color: 'var(--ink)' }}>{a.integrity === 'VERIFIED' ? '✓ Verified since upload' : a.integrity}</strong></div>
                   <div>Provenance: <strong style={{ color: 'var(--ink)' }}>{a.provenance === 'NOT_PRESENT' ? '? No verifiable provenance found' : a.provenance}</strong></div>
                   <div>Metadata: <strong style={{ color: 'var(--ink)' }}>{a.metadata}</strong></div>
-                  <div>Synthetic Signal: <strong style={{ color: 'var(--ink)' }}>{a.synthetic_content_signal}</strong> · Manipulation: <strong style={{ color: 'var(--ink)' }}>{a.manipulation_signal}</strong></div>
+                  <div>Metadata Synthetic: <strong style={{ color: 'var(--ink)' }}>{a.metadata_synthetic_signal?.signal || a.synthetic_content_signal}</strong></div>
+                  <div>
+                    Pixel Synthetic Detector:{' '}
+                    <strong style={{ color: a.pixel_synthetic_signal?.executed ? '#34d399' : '#94a3b8' }}>
+                      {a.pixel_synthetic_signal?.executed ? `✓ Executed (${a.pixel_synthetic_signal.signal})` : '— Not available'}
+                    </strong>
+                  </div>
+                  {a.pixel_synthetic_signal?.model && (
+                    <div>Model: <strong style={{ color: 'var(--ink)' }}>{a.pixel_synthetic_signal.model}</strong></div>
+                  )}
+                  <div>Manipulation Analysis: <strong style={{ color: 'var(--ink)' }}>{a.manipulation_analysis?.signal || a.manipulation_signal}</strong></div>
                   <div>Timeline: <strong style={{ color: 'var(--ink)' }}>{a.timeline_consistency}</strong></div>
                 </div>
               ) : (
@@ -168,6 +178,22 @@ export default function EvidenceAuthenticityView({ caseId }) {
             </header>
 
             <div className="doc-split-drawer-body">
+              {selected.execution_trace && (
+                <div className="drawer-reason-card">
+                  <strong>Detector Execution Trace</strong>
+                  <div style={{ fontSize: '0.8rem', marginTop: '6px', display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                    <div>Integrity Check: <strong>{selected.execution_trace.integrity_analysis?.executed ? '✓ Executed' : '— Skipped'}</strong></div>
+                    <div>Metadata Analysis: <strong>{selected.execution_trace.metadata_analysis?.executed ? '✓ Executed' : '— Unavailable'}</strong></div>
+                    <div>Provenance Check: <strong>{selected.execution_trace.provenance_analysis?.executed ? '✓ Executed' : '— Unsupported'}</strong></div>
+                    <div>
+                      Pixel Synthetic Detector:{' '}
+                      <strong>{selected.execution_trace.pixel_synthetic_analysis?.executed ? `✓ Executed (${selected.execution_trace.pixel_synthetic_analysis.model}, ${selected.execution_trace.pixel_synthetic_analysis.latency_ms} ms)` : '— Not available'}</strong>
+                    </div>
+                    <div>Manipulation Analysis: <strong>{selected.execution_trace.manipulation_analysis?.executed ? '✓ Executed' : '— Skipped'}</strong></div>
+                  </div>
+                </div>
+              )}
+
               {selected.reasons?.length > 0 && (
                 <div className="drawer-reason-card">
                   <strong>Why Flags Were Raised</strong>

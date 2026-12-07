@@ -331,6 +331,18 @@ def analyze_evidence_file(
 
     provenance = analyze_provenance(content_type, metadata_res.get("metadata") or {})
     synthetic_signal = analyze_synthetic_signal(content_type, metadata_res)
+
+    from pixel_image_detector import SyntheticImageDetector, analyze_image_manipulation
+    pixel_synthetic = {"executed": False, "available": False, "reason": f"Not applicable for {content_type}", "signal": "INCONCLUSIVE"}
+    manipulation_analysis = {"executed": False, "methods": [], "signal": "INCONCLUSIVE", "findings": [], "reason": f"Not applicable for {content_type}"}
+    embedded_image_analysis = {"executed": False, "images_found": 0, "images_analyzed": 0, "results": []}
+
+    if content_type == "IMAGE":
+        pixel_synthetic = SyntheticImageDetector.get_instance().analyze(file_path)
+        manipulation_analysis = analyze_image_manipulation(file_path, metadata_res.get("anomalies") or [])
+    elif content_type == "PDF":
+        embedded_image_analysis = analyze_pdf_embedded_images(file_path)
+
     assessment = assess_multi_signal_risk(
         integrity=integrity,
         metadata_res=metadata_res,
@@ -340,6 +352,13 @@ def analyze_evidence_file(
         contradiction_count=contradiction_count,
         timeline_consistency=timeline_consistency,
     )
+    if pixel_synthetic.get("executed") and pixel_synthetic.get("signal") == "ELEVATED":
+        assessment["synthetic_content_signal"] = "ELEVATED"
+        assessment["reasons"].append(f"Pixel-level detector ({pixel_synthetic.get('model')}) produced an elevated synthetic-content signal.")
+        if assessment["overall_review_status"] == "NO_SIGNIFICANT_INDICATORS":
+            assessment["overall_review_status"] = "REVIEW_SUGGESTED"
+    if manipulation_analysis.get("executed"):
+        assessment["manipulation_signal"] = manipulation_analysis.get("signal", assessment["manipulation_signal"])
 
     return {
         "evidence_id": evidence_id,
@@ -353,6 +372,97 @@ def analyze_evidence_file(
         "integrity_detail": integrity,
         "metadata_detail": metadata_res,
         "provenance_detail": provenance,
+        "metadata_synthetic_signal": {
+            "executed": True,
+            "method": synthetic_signal.get("model", "metadata-heuristic-v1"),
+            "signal": synthetic_signal.get("level", "INCONCLUSIVE"),
+        },
+        "pixel_synthetic_signal": pixel_synthetic,
+        "manipulation_analysis": manipulation_analysis,
+        "embedded_image_analysis": embedded_image_analysis,
         "synthetic_signal_detail": synthetic_signal,
+        "execution_trace": {
+            "evidence_type": content_type,
+            "integrity_analysis": {"executed": True, "sha256": current_sha256, "status": integrity.get("status")},
+            "metadata_analysis": {
+                "executed": metadata_res.get("metadata_status") != "UNAVAILABLE",
+                "status": metadata_res.get("metadata_status"),
+                "findings": metadata_res.get("anomalies") or [],
+            },
+            "provenance_analysis": {
+                "executed": provenance.get("provenance_status") != "UNSUPPORTED",
+                "status": provenance.get("provenance_status"),
+            },
+            "metadata_synthetic_analysis": {
+                "executed": True,
+                "method": synthetic_signal.get("model", "metadata-heuristic-v1"),
+                "signal": synthetic_signal.get("level", "INCONCLUSIVE"),
+            },
+            "pixel_synthetic_analysis": pixel_synthetic,
+            "manipulation_analysis": manipulation_analysis,
+            "embedded_image_analysis": {
+                "executed": embedded_image_analysis.get("executed", False),
+                "images_found": embedded_image_analysis.get("images_found", 0),
+                "images_analyzed": embedded_image_analysis.get("images_analyzed", 0),
+            },
+            "cross_document_analysis": {
+                "executed": corroboration_status != "UNRESOLVED" or contradiction_count > 0,
+                "reason": "Evaluated via Case Intelligence" if (corroboration_status != "UNRESOLVED" or contradiction_count > 0) else "No cross-document links evaluated in single-file pass.",
+            },
+            "timeline_analysis": {
+                "executed": timeline_consistency != "CONSISTENT",
+                "status": timeline_consistency,
+            },
+        },
         **assessment,
     }
+
+
+def analyze_pdf_embedded_images(file_path: Path) -> Dict[str, Any]:
+    """Safely extract and screen up to MAX_PDF_IMAGES_FOR_AUTHENTICITY_ANALYSIS images from a PDF."""
+    import tempfile
+    max_images = int(os.getenv("MAX_PDF_IMAGES_FOR_AUTHENTICITY_ANALYSIS", "5"))
+    results: List[Dict[str, Any]] = []
+    images_found = 0
+    try:
+        import fitz
+        from pixel_image_detector import SyntheticImageDetector, analyze_image_manipulation
+        doc = fitz.open(str(file_path))
+        detector = SyntheticImageDetector.get_instance()
+        with tempfile.TemporaryDirectory() as tmpdir:
+            for page_idx in range(doc.page_count):
+                for img_info in doc.get_page_images(page_idx):
+                    images_found += 1
+                    if len(results) >= max_images:
+                        continue
+                    xref = img_info[0]
+                    base = doc.extract_image(xref)
+                    if not base or base.get("width", 0) < 64 or base.get("height", 0) < 64:
+                        continue
+                    ext = base.get("ext", "png")
+                    tmp_img = Path(tmpdir) / f"pdf_img_{xref}.{ext}"
+                    tmp_img.write_bytes(base["image"])
+                    pix_res = detector.analyze(tmp_img)
+                    manip_res = analyze_image_manipulation(tmp_img)
+                    results.append({
+                        "page": page_idx + 1,
+                        "width": base.get("width"),
+                        "height": base.get("height"),
+                        "pixel_synthetic_signal": pix_res,
+                        "manipulation_analysis": manip_res,
+                    })
+        doc.close()
+        return {
+            "executed": True,
+            "images_found": images_found,
+            "images_analyzed": len(results),
+            "results": results,
+        }
+    except Exception as exc:
+        return {
+            "executed": False,
+            "images_found": images_found,
+            "images_analyzed": 0,
+            "results": [],
+            "reason": f"PDF embedded image extraction failed: {exc}",
+        }
