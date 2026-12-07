@@ -16,6 +16,7 @@ import CasesDashboard from './components/CasesDashboard.jsx'
 import RagLab from './components/RagLab.jsx'
 import BnsLensModal from './components/BnsLensModal.jsx'
 import ScanNoticeModal from './components/ScanNoticeModal.jsx'
+import EvidenceAuthenticityView from './components/EvidenceAuthenticityView.jsx'
 import PwaInstallPrompt from './components/PwaInstallPrompt.jsx'
 import { loadHistory, saveHistory, summarize, streamQuery } from './lib/utils.js'
 import { apiFetch } from './lib/auth.js'
@@ -91,6 +92,7 @@ export default function App({ user, onLogout }) {
   const [mootOpen, setMootOpen] = useState(false)
   const [bnsLensOpen, setBnsLensOpen] = useState(false)
   const [scanNoticeOpen, setScanNoticeOpen] = useState(false)
+  const [evidenceIntegrityOpen, setEvidenceIntegrityOpen] = useState(false)
   const [casesOpen, setCasesOpen] = useState(false)
   const [mootQuery, setMootQuery] = useState('')
   const [quickPdfUploading, setQuickPdfUploading] = useState(false)
@@ -620,6 +622,7 @@ export default function App({ user, onLogout }) {
           onDraft={() => { setDraftPrefill(null); setCitizenDraftOpen(true) }}
           onBnsLens={() => setBnsLensOpen(true)}
           onScanNotice={() => setScanNoticeOpen(true)}
+          onOpenEvidenceIntegrity={() => setEvidenceIntegrityOpen(true)}
         />
         {menu && <div className="scrim" onClick={() => setMenu(false)} />}
 
@@ -996,6 +999,7 @@ export default function App({ user, onLogout }) {
       <ScanNoticeModal
         open={scanNoticeOpen}
         onClose={() => setScanNoticeOpen(false)}
+        onOpenDraft={(prefill) => {
         onOpenDraft={(prefill) => {
           setDraftPrefill(prefill)
           setCitizenDraftOpen(true)

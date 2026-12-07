@@ -581,6 +581,35 @@ def get_case_evidence_authenticity_summary(case_id: str, user: dict = Depends(cu
     return {"case_id": case_id, "items": items}
 
 
+@app.post("/evidence/analyze-standalone")
+async def analyze_standalone_evidence(file: UploadFile = File(...), user: dict = Depends(current_user)):
+    """Screen a single uploaded evidence file directly from the front screen without creating a case."""
+    import tempfile
+    from pathlib import Path
+    from evidence_authenticity import analyze_evidence_file, compute_sha256_bytes, make_evidence_id
+
+    raw = await file.read()
+    if not raw:
+        raise HTTPException(status_code=400, detail="Empty file")
+    if len(raw) > 30 * 1024 * 1024:
+        raise HTTPException(status_code=413, detail="File exceeds 30 MB limit")
+
+    safe_name = Path(file.filename or "evidence.bin").name
+    orig_sha = compute_sha256_bytes(raw)
+    with tempfile.TemporaryDirectory() as tmpdir:
+        tmp_path = Path(tmpdir) / safe_name
+        tmp_path.write_bytes(raw)
+        return analyze_evidence_file(
+            evidence_id=make_evidence_id("QUICK", 1),
+            case_id="standalone",
+            user_id=user["id"],
+            filename=safe_name,
+            file_path=tmp_path,
+            original_sha256=orig_sha,
+            mime_type=file.content_type,
+        )
+
+
 @app.get("/cases/{case_id}/transitions")
 def case_transitions_get(case_id: str, user: dict = Depends(current_user)):
     from case_engine import get_or_build_transitions

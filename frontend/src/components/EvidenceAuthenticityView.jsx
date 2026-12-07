@@ -17,6 +17,26 @@ export default function EvidenceAuthenticityView({ caseId }) {
   const [selected, setSelected] = useState(null)
   const [reviewNote, setReviewNote] = useState('')
   const [savingReview, setSavingReview] = useState(false)
+  const [standaloneUploading, setStandaloneUploading] = useState(false)
+
+  const handleStandaloneUpload = async (e) => {
+    const file = e.target.files?.[0]
+    if (!file) return
+    setStandaloneUploading(true)
+    try {
+      const fd = new FormData()
+      fd.append('file', file)
+      const res = await apiFetch(`${API_BASE}/evidence/analyze-standalone`, { method: 'POST', body: fd })
+      if (res.ok) {
+        const data = await res.json()
+        setItems((prev) => [{ document_id: data.evidence_id, filename: data.filename, file_hash: data.sha256, analysis: data }, ...prev])
+        setSelected(data)
+      }
+    } finally {
+      setStandaloneUploading(false)
+      e.target.value = ''
+    }
+  }
 
   const loadSummary = () => {
     if (!caseId) return
@@ -76,8 +96,14 @@ export default function EvidenceAuthenticityView({ caseId }) {
     return (
       <div className="empty-graph-state">
         <span className="empty-icon">🛡️</span>
-        <h3>No Evidence Uploaded</h3>
+        <h3>{caseId ? 'No Evidence Uploaded' : 'Quick Evidence Integrity Screening'}</h3>
         <p>Upload PDFs, images, or text documents to screen file integrity, metadata, provenance, and manipulation indicators.</p>
+        {!caseId && (
+          <label className="btn-primary" style={{ marginTop: '12px', cursor: 'pointer', display: 'inline-block' }}>
+            {standaloneUploading ? 'Screening…' : '+ Upload Image / PDF to Screen'}
+            <input type="file" accept=".pdf,.png,.jpg,.jpeg,.webp,.txt" onChange={handleStandaloneUpload} style={{ display: 'none' }} disabled={standaloneUploading} />
+          </label>
+        )}
       </div>
     )
   }

@@ -20,6 +20,7 @@ export default function Sidebar({
   onDraft,
   onBnsLens,
   onScanNotice,
+  onOpenEvidenceIntegrity,
   globalCorpusAvailable = false,
   onUploadResearch,
 }) {
@@ -135,6 +136,17 @@ export default function Sidebar({
         >
           <span className="nav-icon">📑</span>
           <span>Notice & Contract Scanner</span>
+        </button>
+        <button
+          type="button"
+          className="nav-item-btn"
+          onClick={() => {
+            onOpenEvidenceIntegrity?.()
+            onClose()
+          }}
+        >
+          <span className="nav-icon">🛡️</span>
+          <span>Evidence Integrity</span>
         </button>
         <button
           type="button"
