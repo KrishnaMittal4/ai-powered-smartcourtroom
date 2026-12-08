@@ -70,3 +70,6 @@ supabase/.temp/
 !frontend/.env.development.example
 !frontend/.env.production.example
 .venv-eval/
+
+# Local forensic model weights
+models/

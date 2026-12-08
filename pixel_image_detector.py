@@ -149,6 +149,12 @@ def analyze_image_manipulation(image_path: Path, metadata_anomalies: Optional[Li
             arr = np.asarray(diff, dtype=np.float32)
             ela_mean = float(np.mean(arr))
             ela_max = float(np.max(arr))
+            # Amplified ELA preview (base64 JPEG) for visual inspection
+            import base64
+            amp = np.clip(arr * 12.0, 0, 255).astype(np.uint8)
+            ela_buf = io.BytesIO()
+            Image.fromarray(amp).resize((256, 256), Image.Resampling.BILINEAR).save(ela_buf, format="JPEG", quality=80)
+            ela_b64 = base64.b64encode(ela_buf.getvalue()).decode("ascii")
 
         if ela_mean > 12.0:
             findings.append(f"Elevated JPEG recompression residual (mean={ela_mean:.2f}, max={ela_max:.1f})")
@@ -159,6 +165,7 @@ def analyze_image_manipulation(image_path: Path, metadata_anomalies: Optional[Li
             "methods": ["ela_recompression_residual", "exif_software_check"],
             "signal": signal,
             "ela_mean": round(ela_mean, 3),
+            "ela_heatmap_b64": ela_b64,
             "findings": findings,
             "latency_ms": round((time.perf_counter() - t0) * 1000.0, 2),
             "limitations": [

@@ -22,6 +22,13 @@ ALLOWED_OVERALL_STATUSES = {
     "INCONCLUSIVE",
 }
 
+ALLOWED_INTEGRITY_STATUSES = {
+    "VERIFIED",
+    "MISMATCH",
+    "UNAVAILABLE",
+    "NOT_APPLICABLE",
+}
+
 EDITING_SOFTWARE_HINTS = (
     "photoshop", "gimp", "lightroom", "canva", "illustrator", "snapseed",
     "picsart", "midjourney", "dall-e", "stable diffusion", "firefly",
@@ -45,7 +52,17 @@ def compute_sha256_file(path: Path) -> str:
     return h.hexdigest()
 
 
-def verify_integrity(original_sha256: Optional[str], current_sha256: Optional[str]) -> Dict[str, Any]:
+def verify_integrity(
+    original_sha256: Optional[str],
+    current_sha256: Optional[str],
+    source_type: str = "CASE_MANAGED",
+) -> Dict[str, Any]:
+    if source_type == "STANDALONE":
+        return {
+            "status": "NOT_APPLICABLE",
+            "message": "Hash of current upload — no prior custody baseline exists",
+            "limitation": "This hash identifies the uploaded bytes only and does not verify historical integrity.",
+        }
     if not original_sha256 or not current_sha256:
         return {
             "status": "UNAVAILABLE",
@@ -119,6 +136,136 @@ def analyze_image_metadata(file_path: Path) -> Dict[str, Any]:
     }
 
 
+def analyze_pdf_signature(file_path: Path) -> Dict[str, Any]:
+    """Cryptographically inspect PDF signatures when pyHanko is installed."""
+    try:
+        import fitz
+        doc = fitz.open(str(file_path))
+        has_widget = any(
+            getattr(w, "field_type", None) == 7
+            for page in doc
+            for w in (page.widgets() or [])
+        )
+        doc.close()
+    except Exception as exc:
+        return {
+            "status": "UNSUPPORTED",
+            "signature_present": False,
+            "certificate": None,
+            "chain_status": "UNAVAILABLE",
+            "timestamp_status": "UNAVAILABLE",
+            "document_modification": "UNAVAILABLE",
+            "validation_errors": [str(exc)],
+            "limitation": "PDF signature structure could not be inspected.",
+        }
+
+    if not has_widget:
+        return {
+            "status": "SIGNATURE_NOT_PRESENT",
+            "signature_present": False,
+            "certificate": None,
+            "chain_status": "NOT_APPLICABLE",
+            "timestamp_status": "NOT_APPLICABLE",
+            "document_modification": "NOT_APPLICABLE",
+            "validation_errors": [],
+            "limitation": "Absence of a signature does not indicate document invalidity.",
+        }
+
+    try:
+        from pyhanko.pdf_utils.reader import PdfFileReader
+        from pyhanko.sign.validation import validate_pdf_signature
+    except ImportError:
+        return {
+            "status": "SIGNATURE_PRESENT_UNVERIFIED",
+            "signature_present": True,
+            "certificate": None,
+            "chain_status": "UNAVAILABLE",
+            "timestamp_status": "UNAVAILABLE",
+            "document_modification": "UNAVAILABLE",
+            "validation_errors": [],
+            "limitation": "Signature field detected, but pyHanko cryptographic verifier is not installed.",
+        }
+
+    try:
+        with open(file_path, "rb") as fh:
+            reader = PdfFileReader(fh)
+            signatures = list(reader.embedded_signatures)
+            if not signatures:
+                return {
+                    "status": "SIGNATURE_PRESENT_UNVERIFIED",
+                    "signature_present": True,
+                    "certificate": None,
+                    "chain_status": "UNAVAILABLE",
+                    "timestamp_status": "UNAVAILABLE",
+                    "document_modification": "UNAVAILABLE",
+                    "validation_errors": [],
+                    "limitation": "Signature widget exists, but no embedded signature was readable.",
+                }
+
+            results = []
+            any_valid = False
+            any_modified = False
+            for signature in signatures:
+                result = validate_pdf_signature(signature)
+                any_valid = any_valid or bool(result.bottom_line)
+                any_modified = any_modified or bool(getattr(result, "doc_mdp_changes", None))
+
+                cert = getattr(result, "signing_cert", None)
+                cert_info = None
+                if cert is not None:
+                    subject = getattr(cert, "subject", None)
+                    issuer = getattr(cert, "issuer", None)
+                    fingerprint = None
+                    try:
+                        fp = getattr(cert, "fingerprint", None)
+                        if callable(fp):
+                            raw = fp("sha256")
+                            fingerprint = raw.hex() if isinstance(raw, bytes) else str(raw)
+                        elif isinstance(fp, bytes):
+                            fingerprint = fp.hex()
+                    except Exception:
+                        fingerprint = None
+                    cert_info = {
+                        "subject": subject.rfc4514_string() if subject is not None else None,
+                        "issuer": issuer.rfc4514_string() if issuer is not None else None,
+                        "serial": str(getattr(cert, "serial_number", "")),
+                        "fingerprint": fingerprint,
+                        "valid_from": getattr(cert, "not_valid_before_utc", None).isoformat() if getattr(cert, "not_valid_before_utc", None) else None,
+                        "valid_to": getattr(cert, "not_valid_after_utc", None).isoformat() if getattr(cert, "not_valid_after_utc", None) else None,
+                    }
+                results.append({
+                    "valid": bool(result.bottom_line),
+                    "modified": bool(getattr(result, "doc_mdp_changes", None)),
+                    "certificate": cert_info,
+                    "summary": getattr(result, "summary", lambda: "")(),
+                    "validation_errors": [str(e) for e in getattr(result, "validation_errors", [])],
+                })
+
+            status = "SIGNATURE_VALID" if any_valid and not any_modified else "DOCUMENT_MODIFIED_AFTER_SIGNING" if any_modified else "SIGNATURE_INVALID"
+            return {
+                "status": status,
+                "signature_present": True,
+                "signatures": results,
+                "certificate": results[0].get("certificate") if results else None,
+                "chain_status": "VERIFIED" if any_valid else "UNTRUSTED_OR_INVALID",
+                "timestamp_status": "PRESENT" if any(r.get("certificate") for r in results) else "UNAVAILABLE",
+                "document_modification": "DETECTED" if any_modified else "NOT_DETECTED",
+                "validation_errors": sorted({e for r in results for e in r.get("validation_errors", [])}),
+                "limitation": "Cryptographic validity does not establish legal admissibility or signer identity beyond the certificate.",
+            }
+    except Exception as exc:
+        return {
+            "status": "SIGNATURE_PRESENT_UNVERIFIED",
+            "signature_present": True,
+            "certificate": None,
+            "chain_status": "UNAVAILABLE",
+            "timestamp_status": "UNAVAILABLE",
+            "document_modification": "UNAVAILABLE",
+            "validation_errors": [str(exc)],
+            "limitation": "Signature could not be cryptographically verified.",
+        }
+
+
 def analyze_pdf_metadata(file_path: Path) -> Dict[str, Any]:
     anomalies: List[Dict[str, Any]] = []
     meta: Dict[str, Any] = {}
@@ -175,14 +322,68 @@ def analyze_pdf_metadata(file_path: Path) -> Dict[str, Any]:
     }
 
 
-def analyze_provenance(content_type: str, metadata: Dict[str, Any]) -> Dict[str, Any]:
-    """Check provenance / digital signature status without fabricating credentials."""
-    if content_type == "PDF":
-        if metadata.get("has_digital_signature"):
+def analyze_provenance(content_type: str, metadata: Dict[str, Any], file_path: Optional[Path] = None) -> Dict[str, Any]:
+    """Check provenance / digital signature / C2PA status without fabricating credentials."""
+    if content_type == "IMAGE" and file_path is not None:
+        try:
+            import c2pa  # optional c2pa-python SDK
+            with c2pa.Reader.from_file(str(file_path)) as reader:
+                manifest_json = reader.json()
+                if manifest_json:
+                    validation_errors = getattr(reader, "validation_errors", None)
+                    errors = [str(e) for e in (validation_errors or [])]
+                    status = "INVALID" if errors else "VERIFIED"
+                    return {
+                        "provenance_status": status,
+                        "digital_signature": status,
+                        "c2pa_status": status,
+                        "c2pa_manifest": manifest_json,
+                        "validation_errors": errors,
+                        "note": "C2PA manifest parsed; cryptographic and asset-binding validation is represented in status." if status == "VERIFIED" else "C2PA manifest validation errors were detected.",
+                    }
+        except ImportError:
             return {
-                "provenance_status": "PRESENT_BUT_UNVERIFIED",
-                "digital_signature": "PRESENT_BUT_UNVERIFIED",
-                "note": "Digital signature field detected; external certificate chain verification not configured.",
+                "provenance_status": "UNSUPPORTED",
+                "digital_signature": "NOT_PRESENT",
+                "c2pa_status": "UNSUPPORTED",
+                "c2pa_manifest": None,
+                "validation_errors": [],
+                "note": "C2PA SDK is not installed.",
+            }
+        except Exception as exc:
+            return {
+                "provenance_status": "INVALID",
+                "digital_signature": "INVALID",
+                "c2pa_status": "INVALID",
+                "c2pa_manifest": None,
+                "validation_errors": [str(exc)],
+                "note": "C2PA manifest could not be parsed or validated.",
+            }
+        return {
+            "provenance_status": "NOT_PRESENT",
+            "digital_signature": "NOT_PRESENT",
+            "c2pa_status": "NOT_PRESENT",
+            "c2pa_manifest": None,
+            "validation_errors": [],
+            "note": "No C2PA manifest found.",
+        }
+    if content_type == "PDF":
+        if file_path is not None:
+            pdf_signature = analyze_pdf_signature(file_path)
+            status = pdf_signature["status"]
+            if status in {"SIGNATURE_VALID"}:
+                provenance_status = "VERIFIED"
+            elif status in {"SIGNATURE_PRESENT_UNVERIFIED", "DOCUMENT_MODIFIED_AFTER_SIGNING", "SIGNATURE_INVALID", "CERTIFICATE_UNTRUSTED"}:
+                provenance_status = "PRESENT_BUT_UNVERIFIED"
+            elif status == "SIGNATURE_NOT_PRESENT":
+                provenance_status = "NOT_PRESENT"
+            else:
+                provenance_status = "UNSUPPORTED"
+            return {
+                "provenance_status": provenance_status,
+                "digital_signature": status,
+                "pdf_signature": pdf_signature,
+                "note": pdf_signature["limitation"],
             }
         return {
             "provenance_status": "NOT_PRESENT",
@@ -314,10 +515,17 @@ def analyze_evidence_file(
     corroboration_status: str = "UNRESOLVED",
     contradiction_count: int = 0,
     timeline_consistency: str = "CONSISTENT",
+    source_type: str = "CASE_MANAGED",
+    upload_timestamp: Optional[str] = None,
+    storage_reference: str = "",
 ) -> Dict[str, Any]:
     """Run full modular authenticity & integrity screening on an evidence file."""
     current_sha256 = compute_sha256_file(file_path)
-    integrity = verify_integrity(original_sha256 or current_sha256, current_sha256)
+    integrity = verify_integrity(
+        original_sha256 if source_type == "CASE_MANAGED" else None,
+        current_sha256,
+        source_type=source_type,
+    )
     content_type = route_content_type(filename, mime_type)
 
     if content_type == "IMAGE":
@@ -329,19 +537,46 @@ def analyze_evidence_file(
     else:
         metadata_res = {"metadata_status": "UNAVAILABLE", "metadata": {}, "anomalies": [], "note": f"{content_type} analysis is extensible."}
 
-    provenance = analyze_provenance(content_type, metadata_res.get("metadata") or {})
+    provenance = analyze_provenance(content_type, metadata_res.get("metadata") or {}, file_path=file_path)
     synthetic_signal = analyze_synthetic_signal(content_type, metadata_res)
 
     from pixel_image_detector import SyntheticImageDetector, analyze_image_manipulation
+    from pretrained_image_detector import PretrainedImageDetector
+    from evidence_trust import compute_detector_agreement, evaluate_synthetic_content_policy
+
     pixel_synthetic = {"executed": False, "available": False, "reason": f"Not applicable for {content_type}", "signal": "INCONCLUSIVE"}
+    pretrained_ml = {"executed": False, "available": False, "reason": f"Not applicable for {content_type}", "signal": "INCONCLUSIVE"}
     manipulation_analysis = {"executed": False, "methods": [], "signal": "INCONCLUSIVE", "findings": [], "reason": f"Not applicable for {content_type}"}
     embedded_image_analysis = {"executed": False, "images_found": 0, "images_analyzed": 0, "results": []}
 
     if content_type == "IMAGE":
         pixel_synthetic = SyntheticImageDetector.get_instance().analyze(file_path)
+        pretrained_ml = PretrainedImageDetector.get_instance().analyze(file_path)
         manipulation_analysis = analyze_image_manipulation(file_path, metadata_res.get("anomalies") or [])
+        from camera_forensics import analyze_camera_origin
+        from forensic_router import run_adaptive_forensic_router
+        from evidence_trust import compute_regional_synthetic_map
+        camera_origin = analyze_camera_origin(file_path, metadata_res.get("metadata") or {})
+        regional_map = compute_regional_synthetic_map(file_path)
+        router_res = run_adaptive_forensic_router(
+            file_path,
+            pixel_synthetic.get("signal", "INCONCLUSIVE"),
+            pretrained_ml.get("signal", "INCONCLUSIVE"),
+            compute_detector_agreement(pixel_synthetic.get("signal", "INCONCLUSIVE"), pretrained_ml.get("signal", "INCONCLUSIVE")).get("status", "INSUFFICIENT_SIGNALS"),
+        )
     elif content_type == "PDF":
         embedded_image_analysis = analyze_pdf_embedded_images(file_path)
+        camera_origin = {"executed": False, "overall_camera_origin_support": "INCONCLUSIVE"}
+        router_res = {"stages_executed": ["GLOBAL"], "early_stopped": True, "multi_crop_analysis": {"executed": False}, "multi_scale_analysis": {"executed": False}}
+    else:
+        camera_origin = {"executed": False, "overall_camera_origin_support": "INCONCLUSIVE"}
+        router_res = {"stages_executed": ["GLOBAL"], "early_stopped": True, "multi_crop_analysis": {"executed": False}, "multi_scale_analysis": {"executed": False}}
+
+    forensic_mode = "ADVANCED" if pretrained_ml.get("executed") else "STANDARD"
+    detector_agreement = compute_detector_agreement(
+        pixel_synthetic.get("signal", "INCONCLUSIVE"),
+        pretrained_ml.get("signal", "INCONCLUSIVE"),
+    )
 
     assessment = assess_multi_signal_risk(
         integrity=integrity,
@@ -352,11 +587,24 @@ def analyze_evidence_file(
         contradiction_count=contradiction_count,
         timeline_consistency=timeline_consistency,
     )
-    if pixel_synthetic.get("executed") and pixel_synthetic.get("signal") == "ELEVATED":
-        assessment["synthetic_content_signal"] = "ELEVATED"
-        assessment["reasons"].append(f"Pixel-level detector ({pixel_synthetic.get('model')}) produced an elevated synthetic-content signal.")
-        if assessment["overall_review_status"] == "NO_SIGNIFICANT_INDICATORS":
-            assessment["overall_review_status"] = "REVIEW_SUGGESTED"
+    if content_type == "IMAGE":
+        syn_policy = evaluate_synthetic_content_policy(
+            pixel_synthetic.get("signal", "INCONCLUSIVE"),
+            pretrained_ml.get("signal", "INCONCLUSIVE"),
+            detector_agreement.get("status", "INSUFFICIENT_SIGNALS"),
+        )
+        synthetic_assessment = syn_policy["synthetic_content_assessment"]
+        rec_status = syn_policy["recommended_overall_status"]
+        if rec_status in {"REVIEW_SUGGESTED", "INCONCLUSIVE"} and assessment["overall_review_status"] == "NO_SIGNIFICANT_INDICATORS":
+            assessment["overall_review_status"] = rec_status
+        if syn_policy["reason"]:
+            assessment["reasons"].append(syn_policy["reason"])
+        if pretrained_ml.get("executed") and pretrained_ml.get("signal") == "ELEVATED":
+            assessment["synthetic_content_signal"] = "ELEVATED"
+        elif pixel_synthetic.get("executed") and pixel_synthetic.get("signal") == "ELEVATED":
+            assessment["synthetic_content_signal"] = "ELEVATED"
+    else:
+        synthetic_assessment = "NO_SIGNIFICANT_SIGNAL" if assessment["overall_review_status"] == "NO_SIGNIFICANT_INDICATORS" else "INCONCLUSIVE"
     if manipulation_analysis.get("executed"):
         assessment["manipulation_signal"] = manipulation_analysis.get("signal", assessment["manipulation_signal"])
 
@@ -364,6 +612,10 @@ def analyze_evidence_file(
         "evidence_id": evidence_id,
         "case_id": case_id,
         "user_id": str(user_id),
+        "source_type": source_type,
+        "original_sha256": original_sha256 if source_type == "CASE_MANAGED" else current_sha256,
+        "upload_timestamp": upload_timestamp,
+        "storage_reference": storage_reference,
         "filename": filename,
         "content_type": content_type,
         "sha256": current_sha256,
@@ -372,12 +624,23 @@ def analyze_evidence_file(
         "integrity_detail": integrity,
         "metadata_detail": metadata_res,
         "provenance_detail": provenance,
+        "pdf_signature_detail": provenance.get("pdf_signature") if content_type == "PDF" else None,
+        "c2pa_detail": provenance if content_type == "IMAGE" else None,
         "metadata_synthetic_signal": {
             "executed": True,
             "method": synthetic_signal.get("model", "metadata-heuristic-v1"),
             "signal": synthetic_signal.get("level", "INCONCLUSIVE"),
         },
         "pixel_synthetic_signal": pixel_synthetic,
+        "pretrained_ml_signal": pretrained_ml,
+        "detector_agreement": detector_agreement,
+        "synthetic_content_assessment": synthetic_assessment,
+        "camera_origin_analysis": camera_origin,
+        "regional_synthetic_map": locals().get("regional_map", {"executed": False, "tiles": []}),
+        "multi_crop_analysis": router_res.get("multi_crop_analysis"),
+        "multi_scale_analysis": router_res.get("multi_scale_analysis"),
+        "adaptive_router_stages": router_res.get("stages_executed", ["GLOBAL"]),
+        "forensic_mode": forensic_mode,
         "manipulation_analysis": manipulation_analysis,
         "embedded_image_analysis": embedded_image_analysis,
         "synthetic_signal_detail": synthetic_signal,

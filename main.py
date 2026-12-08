@@ -18,12 +18,15 @@ the React frontend at http://localhost:8000.
 """
 
 import json
+import hashlib
 import logging
 import os
 import glob
 import threading
 import time
 import uuid
+from pathlib import Path
+from datetime import datetime, timezone
 from contextlib import asynccontextmanager
 
 from observability import init_sentry, set_request_id, get_request_id, setup_logging
@@ -31,7 +34,7 @@ from observability import init_sentry, set_request_id, get_request_id, setup_log
 logger = logging.getLogger("main")
 
 from llm_router import provider_status, call_groq, call_gemini, gemini_configured
-from fastapi import Depends, FastAPI, HTTPException, Query, Request, UploadFile, File, Form
+from fastapi import Depends, FastAPI, HTTPException, Query, Request, UploadFile, File, Form, BackgroundTasks
 from fastapi.concurrency import run_in_threadpool
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, StreamingResponse
@@ -146,7 +149,14 @@ async def lifespan(app: FastAPI):
     state["embed_model"] = embed_model
     state["model_name"] = model_name
     state["reranker"] = reranker
-    state["groq_client"] = Groq(api_key=groq_key) if groq_key else None
+    if groq_key:
+        try:
+            import httpx
+            state["groq_client"] = Groq(api_key=groq_key, http_client=httpx.Client())
+        except Exception:
+            state["groq_client"] = None
+    else:
+        state["groq_client"] = None
     print("Startup complete. API ready.")
 
     yield
@@ -174,6 +184,9 @@ if _cors_env == "*":
     )
 elif _cors_env:
     _cors_origins = [o.strip() for o in _cors_env.split(",") if o.strip()]
+    for _local in ("http://localhost:5173", "http://127.0.0.1:5173", "http://localhost:5174", "http://127.0.0.1:5174"):
+        if _local not in _cors_origins:
+            _cors_origins.append(_local)
     app.add_middleware(
         CORSMiddleware,
         allow_origins=_cors_origins,
@@ -542,12 +555,20 @@ def verify_evidence_integrity(case_id: str, evidence_id: str, user: dict = Depen
         raise HTTPException(status_code=404, detail="Evidence document not found")
     file_path, _ = get_document_path(user["id"], case_id, evidence_id)
     current_sha = compute_sha256_file(file_path)
-    return {
+    result = {
         "evidence_id": evidence_id,
         "original_sha256": doc.get("file_hash"),
         "current_sha256": current_sha,
-        **verify_integrity(doc.get("file_hash"), current_sha),
+        **verify_integrity(doc.get("file_hash"), current_sha, source_type="CASE_MANAGED"),
     }
+    from evidence_authenticity_store import append_custody_event
+    append_custody_event(
+        user["id"], evidence_id,
+        "HASH_MISMATCH" if result["status"] == "MISMATCH" else "HASH_VERIFIED",
+        case_id=case_id,
+        details={"original_sha256": doc.get("file_hash"), "current_sha256": current_sha, "status": result["status"]},
+    )
+    return result
 
 
 @app.post("/cases/{case_id}/evidence/{evidence_id}/review")
@@ -557,8 +578,178 @@ def review_evidence_authenticity(case_id: str, evidence_id: str, req: EvidenceRe
 
     assert_case(user["id"], case_id)
     latest = get_latest_analysis(user["id"], case_id, evidence_id)
-    analysis_id = (latest or {}).get("analysis_id") or evidence_id
-    return save_review(user["id"], case_id, evidence_id, analysis_id, req.action, req.note)
+    if not latest:
+        raise HTTPException(status_code=404, detail="Evidence analysis not found")
+    analysis_id = latest["analysis_id"]
+    ai_assessment = latest.get("overall_review_status", "INCONCLUSIVE")
+    analysis_version = latest.get("analysis_version", "1.0.0")
+    return save_review(
+        user["id"], case_id, evidence_id, analysis_id, req.action, req.note,
+        ai_assessment=ai_assessment, analysis_version=analysis_version,
+    )
+
+
+@app.post("/evidence/{evidence_id}/review")
+def review_standalone_evidence(evidence_id: str, req: EvidenceReviewRequest, user: dict = Depends(current_user)):
+    from evidence_authenticity_store import get_standalone_analysis, save_review
+
+    latest = get_standalone_analysis(user["id"], evidence_id)
+    if not latest:
+        raise HTTPException(status_code=404, detail="Standalone evidence analysis not found")
+    ai_assessment = latest.get("overall_review_status", "INCONCLUSIVE")
+    analysis_version = latest.get("analysis_version", "1.0.0")
+    return save_review(
+        user["id"], "standalone", evidence_id, latest["analysis_id"], req.action, req.note,
+        ai_assessment=ai_assessment, analysis_version=analysis_version,
+    )
+
+
+@app.get("/cases/{case_id}/evidence/{evidence_id}/custody")
+def get_case_evidence_custody(case_id: str, evidence_id: str, user: dict = Depends(current_user)):
+    from case_workspace import assert_case
+    from evidence_authenticity_store import list_custody_events
+
+    assert_case(user["id"], case_id)
+    return {"events": list_custody_events(user["id"], evidence_id, case_id=case_id)}
+
+
+@app.get("/evidence/{evidence_id}/custody")
+def get_standalone_evidence_custody(evidence_id: str, user: dict = Depends(current_user)):
+    from evidence_authenticity_store import get_standalone_analysis, list_custody_events
+
+    if not get_standalone_analysis(user["id"], evidence_id):
+        raise HTTPException(status_code=404, detail="Standalone evidence analysis not found")
+    return {"events": list_custody_events(user["id"], evidence_id)}
+
+
+@app.post("/cases/{case_id}/evidence/{evidence_id}/audit-report/json")
+def export_case_evidence_audit_json(case_id: str, evidence_id: str, user: dict = Depends(current_user)):
+    from case_workspace import assert_case
+    from evidence_authenticity_store import get_latest_analysis, list_custody_events, append_custody_event, save_audit_report
+    from audit_report import build_canonical_audit_report, finalize_report_hash
+
+    assert_case(user["id"], case_id)
+    analysis = get_latest_analysis(user["id"], case_id, evidence_id)
+    if not analysis:
+        raise HTTPException(status_code=404, detail="Evidence analysis not found")
+    report = finalize_report_hash(build_canonical_audit_report(
+        analysis=analysis,
+        custody_events=list_custody_events(user["id"], evidence_id, case_id=case_id),
+        case_id=case_id,
+        generated_by=user["id"],
+    ))
+    append_custody_event(
+        user["id"], evidence_id, "REPORT_EXPORTED",
+        case_id=case_id,
+        analysis_version=analysis.get("analysis_version"),
+        details={"format": "JSON", "report_sha256": report["report_sha256"]},
+    )
+    save_audit_report(
+        user["id"], report_id=report["report_id"], evidence_id=evidence_id,
+        analysis_id=analysis.get("analysis_id"), case_id=case_id,
+        report_format="JSON", report_sha256=report["report_sha256"],
+        generated_at=report["generated_at"],
+    )
+    return JSONResponse(content=report)
+
+
+@app.post("/evidence/{evidence_id}/audit-report/json")
+def export_standalone_evidence_audit_json(evidence_id: str, user: dict = Depends(current_user)):
+    from evidence_authenticity_store import get_standalone_analysis, list_custody_events, append_custody_event, save_audit_report
+    from audit_report import build_canonical_audit_report, finalize_report_hash
+
+    analysis = get_standalone_analysis(user["id"], evidence_id)
+    if not analysis:
+        raise HTTPException(status_code=404, detail="Standalone evidence analysis not found")
+    report = finalize_report_hash(build_canonical_audit_report(
+        analysis=analysis,
+        custody_events=list_custody_events(user["id"], evidence_id),
+        case_id="standalone",
+        generated_by=user["id"],
+    ))
+    append_custody_event(
+        user["id"], evidence_id, "REPORT_EXPORTED",
+        analysis_version=analysis.get("analysis_version"),
+        details={"format": "JSON", "report_sha256": report["report_sha256"]},
+    )
+    save_audit_report(
+        user["id"], report_id=report["report_id"], evidence_id=evidence_id,
+        analysis_id=analysis.get("analysis_id"), case_id="standalone",
+        report_format="JSON", report_sha256=report["report_sha256"],
+        generated_at=report["generated_at"],
+    )
+    return JSONResponse(content=report)
+
+
+@app.post("/cases/{case_id}/evidence/{evidence_id}/audit-report/pdf")
+def export_case_evidence_audit_pdf(case_id: str, evidence_id: str, background_tasks: BackgroundTasks, user: dict = Depends(current_user)):
+    import tempfile
+    from case_workspace import assert_case
+    from evidence_authenticity_store import get_latest_analysis, list_custody_events, append_custody_event, save_audit_report
+    from audit_report import build_canonical_audit_report, finalize_report_hash, render_audit_pdf
+
+    assert_case(user["id"], case_id)
+    analysis = get_latest_analysis(user["id"], case_id, evidence_id)
+    if not analysis:
+        raise HTTPException(status_code=404, detail="Evidence analysis not found")
+    report = finalize_report_hash(build_canonical_audit_report(
+        analysis=analysis,
+        custody_events=list_custody_events(user["id"], evidence_id, case_id=case_id),
+        case_id=case_id,
+        generated_by=user["id"],
+    ))
+    fd, temp_name = tempfile.mkstemp(suffix=".pdf")
+    os.close(fd)
+    pdf_path = Path(temp_name)
+    report = render_audit_pdf(report, pdf_path)
+    save_audit_report(
+        user["id"], report_id=report["report_id"], evidence_id=evidence_id,
+        analysis_id=analysis.get("analysis_id"), case_id=case_id,
+        report_format="PDF", report_sha256=report["report_sha256"],
+        generated_at=report["generated_at"],
+    )
+    append_custody_event(
+        user["id"], evidence_id, "REPORT_EXPORTED",
+        case_id=case_id,
+        analysis_version=analysis.get("analysis_version"),
+        details={"format": "PDF", "report_id": report["report_id"], "report_sha256": report["report_sha256"]},
+    )
+    background_tasks.add_task(pdf_path.unlink, missing_ok=True)
+    return FileResponse(pdf_path, media_type="application/pdf", filename=f"evidence-audit-{evidence_id}.pdf")
+
+
+@app.post("/evidence/{evidence_id}/audit-report/pdf")
+def export_standalone_evidence_audit_pdf(evidence_id: str, background_tasks: BackgroundTasks, user: dict = Depends(current_user)):
+    import tempfile
+    from evidence_authenticity_store import get_standalone_analysis, list_custody_events, append_custody_event, save_audit_report
+    from audit_report import build_canonical_audit_report, finalize_report_hash, render_audit_pdf
+
+    analysis = get_standalone_analysis(user["id"], evidence_id)
+    if not analysis:
+        raise HTTPException(status_code=404, detail="Standalone evidence analysis not found")
+    report = finalize_report_hash(build_canonical_audit_report(
+        analysis=analysis,
+        custody_events=list_custody_events(user["id"], evidence_id),
+        case_id="standalone",
+        generated_by=user["id"],
+    ))
+    fd, temp_name = tempfile.mkstemp(suffix=".pdf")
+    os.close(fd)
+    pdf_path = Path(temp_name)
+    report = render_audit_pdf(report, pdf_path)
+    save_audit_report(
+        user["id"], report_id=report["report_id"], evidence_id=evidence_id,
+        analysis_id=analysis.get("analysis_id"), case_id="standalone",
+        report_format="PDF", report_sha256=report["report_sha256"],
+        generated_at=report["generated_at"],
+    )
+    append_custody_event(
+        user["id"], evidence_id, "REPORT_EXPORTED",
+        analysis_version=analysis.get("analysis_version"),
+        details={"format": "PDF", "report_id": report["report_id"], "report_sha256": report["report_sha256"]},
+    )
+    background_tasks.add_task(pdf_path.unlink, missing_ok=True)
+    return FileResponse(pdf_path, media_type="application/pdf", filename=f"evidence-audit-{evidence_id}.pdf")
 
 
 @app.get("/cases/{case_id}/evidence-authenticity-summary")
@@ -595,19 +786,21 @@ async def analyze_standalone_evidence(file: UploadFile = File(...), user: dict =
         raise HTTPException(status_code=413, detail="File exceeds 30 MB limit")
 
     safe_name = Path(file.filename or "evidence.bin").name
-    orig_sha = compute_sha256_bytes(raw)
+    upload_sha = compute_sha256_bytes(raw)
     with tempfile.TemporaryDirectory() as tmpdir:
         tmp_path = Path(tmpdir) / safe_name
         tmp_path.write_bytes(raw)
-        return analyze_evidence_file(
-            evidence_id=make_evidence_id("QUICK", 1),
+        result = analyze_evidence_file(
+            evidence_id=make_evidence_id("QUICK", (uuid.uuid4().int % 999999) + 1),
             case_id="standalone",
             user_id=user["id"],
             filename=safe_name,
             file_path=tmp_path,
-            original_sha256=orig_sha,
             mime_type=file.content_type,
+            source_type="STANDALONE",
         )
+        from evidence_authenticity_store import save_standalone_analysis
+        return save_standalone_analysis(user["id"], result)
 
 
 @app.get("/cases/{case_id}/transitions")

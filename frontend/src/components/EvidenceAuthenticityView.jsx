@@ -1,13 +1,60 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { apiFetch } from '../lib/auth.js'
 
 const API_BASE = import.meta.env.VITE_API_BASE || import.meta.env.VITE_API_URL || 'http://localhost:8080'
 
 const STATUS_LABELS = {
-  NO_SIGNIFICANT_INDICATORS: { text: '✓ No significant indicators detected', color: '#34d399', bg: 'rgba(16,185,129,0.14)' },
-  REVIEW_SUGGESTED: { text: '⚠ Human Review Recommended', color: '#fbbf24', bg: 'rgba(245,158,11,0.14)' },
-  HIGH_PRIORITY_REVIEW: { text: '⚠ High-Priority Human Review', color: '#f87171', bg: 'rgba(220,38,38,0.16)' },
-  INCONCLUSIVE: { text: '◐ Inconclusive', color: '#94a3b8', bg: 'rgba(148,163,184,0.14)' },
+  NO_SIGNIFICANT_INDICATORS: { text: '✓ No significant indicators', color: '#34d399', bg: 'rgba(16,185,129,0.14)' },
+  REVIEW_SUGGESTED: { text: '⚠ Review Suggested', color: '#fbbf24', bg: 'rgba(245,158,11,0.14)' },
+  HIGH_PRIORITY_REVIEW: { text: '⚠ High-Priority Review', color: '#f87171', bg: 'rgba(220,38,38,0.16)' },
+  INCONCLUSIVE: { text: '◐ Inconclusive — Review', color: '#94a3b8', bg: 'rgba(148,163,184,0.14)' },
+}
+
+const SIGNAL_STYLE = {
+  LOW: { color: '#34d399', bg: 'rgba(16,185,129,0.12)' },
+  MODERATE: { color: '#fbbf24', bg: 'rgba(245,158,11,0.12)' },
+  ELEVATED: { color: '#f87171', bg: 'rgba(220,38,38,0.14)' },
+  INCONCLUSIVE: { color: '#94a3b8', bg: 'rgba(148,163,184,0.12)' },
+  VERIFIED: { color: '#34d399', bg: 'rgba(16,185,129,0.12)' },
+  MISMATCH: { color: '#f87171', bg: 'rgba(220,38,38,0.14)' },
+  UNAVAILABLE: { color: '#94a3b8', bg: 'rgba(148,163,184,0.12)' },
+  NOT_APPLICABLE: { color: '#94a3b8', bg: 'rgba(148,163,184,0.12)' },
+}
+
+function SignalPill({ label, signal }) {
+  const st = SIGNAL_STYLE[signal] || SIGNAL_STYLE.INCONCLUSIVE
+  return (
+    <span style={{ fontSize: '0.72rem', padding: '2px 8px', borderRadius: '999px', background: st.bg, color: st.color, fontWeight: 600 }}>
+      {label ? `${label}: ` : ''}{signal || 'INCONCLUSIVE'}
+    </span>
+  )
+}
+
+function ScoreMeter({ title, subtitle, executed, rawScore, signal }) {
+  const pct = rawScore != null ? Math.min(100, Math.max(0, Math.round(Number(rawScore) * 100))) : 0
+  const st = SIGNAL_STYLE[signal] || SIGNAL_STYLE.INCONCLUSIVE
+  return (
+    <div style={{ padding: '10px 12px', borderRadius: '8px', border: '1px solid var(--rule)', background: 'rgba(255,255,255,0.02)' }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
+        <div>
+          <div style={{ fontSize: '0.84rem', fontWeight: 600 }}>{title}</div>
+          <div style={{ fontSize: '0.72rem', color: 'var(--ink-muted)' }}>{subtitle}</div>
+        </div>
+        <SignalPill signal={executed ? signal : 'INCONCLUSIVE'} />
+      </div>
+      {executed && rawScore != null && (
+        <div style={{ marginTop: '8px' }}>
+          <div style={{ height: '6px', borderRadius: '999px', background: 'rgba(255,255,255,0.08)', overflow: 'hidden' }}>
+            <div style={{ width: `${pct}%`, height: '100%', background: st.color, transition: 'width 0.3s ease' }} />
+          </div>
+          <div style={{ fontSize: '0.7rem', color: 'var(--ink-muted)', marginTop: '4px', display: 'flex', justifyContent: 'space-between' }}>
+            <span>Raw Forensic Signal: {rawScore}</span>
+            <span>{executed ? '✓ Executed' : '— Not executed'}</span>
+          </div>
+        </div>
+      )}
+    </div>
+  )
 }
 
 export default function EvidenceAuthenticityView({ caseId }) {
@@ -15,23 +62,46 @@ export default function EvidenceAuthenticityView({ caseId }) {
   const [loading, setLoading] = useState(false)
   const [analyzingId, setAnalyzingId] = useState(null)
   const [selected, setSelected] = useState(null)
+  const [drawerTab, setDrawerTab] = useState('overview')
   const [reviewNote, setReviewNote] = useState('')
   const [savingReview, setSavingReview] = useState(false)
+  const [reviewSavedMsg, setReviewSavedMsg] = useState('')
   const [standaloneUploading, setStandaloneUploading] = useState(false)
+  const [errorMsg, setErrorMsg] = useState('')
+  const [filterStatus, setFilterStatus] = useState('ALL')
+  const [searchQuery, setSearchQuery] = useState('')
+  const [custodyEvents, setCustodyEvents] = useState([])
+
+  useEffect(() => {
+    if (!selected?.evidence_id || drawerTab !== 'custody') return
+    const url = caseId
+      ? `${API_BASE}/cases/${caseId}/evidence/${selected.evidence_id}/custody`
+      : `${API_BASE}/evidence/${selected.evidence_id}/custody`
+    apiFetch(url)
+      .then((r) => r.json())
+      .then((d) => setCustodyEvents(d.events || []))
+      .catch(() => setCustodyEvents([]))
+  }, [selected, drawerTab, caseId])
 
   const handleStandaloneUpload = async (e) => {
     const file = e.target.files?.[0]
     if (!file) return
     setStandaloneUploading(true)
+    setErrorMsg('')
     try {
       const fd = new FormData()
       fd.append('file', file)
       const res = await apiFetch(`${API_BASE}/evidence/analyze-standalone`, { method: 'POST', body: fd })
-      if (res.ok) {
-        const data = await res.json()
-        setItems((prev) => [{ document_id: data.evidence_id, filename: data.filename, file_hash: data.sha256, analysis: data }, ...prev])
-        setSelected(data)
+      const data = await res.json().catch(() => ({}))
+      if (!res.ok) {
+        setErrorMsg(data.detail || `Screening failed (${res.status})`)
+        return
       }
+      setItems((prev) => [{ document_id: data.evidence_id, filename: data.filename, file_hash: data.sha256, analysis: data }, ...prev])
+      setSelected(data)
+      setDrawerTab('overview')
+    } catch (err) {
+      setErrorMsg(err?.message || 'Network error while screening evidence.')
     } finally {
       setStandaloneUploading(false)
       e.target.value = ''
@@ -60,6 +130,7 @@ export default function EvidenceAuthenticityView({ caseId }) {
         const data = await res.json()
         loadSummary()
         setSelected(data)
+        setDrawerTab('overview')
       }
     } finally {
       setAnalyzingId(null)
@@ -68,20 +139,34 @@ export default function EvidenceAuthenticityView({ caseId }) {
 
   const submitReview = async (docId, action) => {
     setSavingReview(true)
+    setReviewSavedMsg('')
     try {
-      const res = await apiFetch(`${API_BASE}/cases/${caseId}/evidence/${docId}/review`, {
+      const url = caseId
+        ? `${API_BASE}/cases/${caseId}/evidence/${docId}/review`
+        : `${API_BASE}/evidence/${docId}/review`
+      const res = await apiFetch(url, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ action, note: reviewNote }),
       })
       if (res.ok) {
         setReviewNote('')
+        setReviewSavedMsg(`✓ Recorded: ${action}`)
         loadSummary()
       }
     } finally {
       setSavingReview(false)
     }
   }
+
+  const filteredItems = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase()
+    return items.filter((it) => {
+      if (q && !(it.filename || '').toLowerCase().includes(q)) return false
+      if (filterStatus === 'ALL') return true
+      return it.analysis?.overall_review_status === filterStatus
+    })
+  }, [items, filterStatus, searchQuery])
 
   if (loading && items.length === 0) {
     return (
@@ -104,21 +189,60 @@ export default function EvidenceAuthenticityView({ caseId }) {
             <input type="file" accept=".pdf,.png,.jpg,.jpeg,.webp,.txt" onChange={handleStandaloneUpload} style={{ display: 'none' }} disabled={standaloneUploading} />
           </label>
         )}
+        {errorMsg && <p style={{ color: '#f87171', marginTop: '10px', fontSize: '0.84rem' }}>{errorMsg}</p>}
       </div>
     )
   }
 
   return (
     <div className="contradictions-container" style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
-      <div className="drawer-reason-card" style={{ borderLeftColor: 'var(--gold)' }}>
-        <strong>Forensic-Support & Risk Screening (Stage 1: Evidence Trust)</strong>
-        <p style={{ margin: '4px 0 0', fontSize: '0.84rem', opacity: 0.9 }}>
-          Automated risk indicators only — does not determine legal authenticity, forgery, admissibility, or authorship. Human review remains final.
-        </p>
+      {/* Top Banner + Upload */}
+      <div className="drawer-reason-card" style={{ borderLeftColor: 'var(--gold)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px' }}>
+        <div>
+          <strong>
+            {caseId
+              ? 'Case-Managed Evidence · Forensic-Support & Risk Screening'
+              : 'Standalone Analysis · No Historical Custody Baseline'}
+          </strong>
+          <p style={{ margin: '4px 0 0', fontSize: '0.82rem', opacity: 0.9 }}>
+            {caseId
+              ? 'Automated risk indicators only — does not determine legal authenticity, forgery, admissibility, or authorship.'
+              : 'SHA-256 identifies this uploaded file. No prior SmartCourtroom custody history exists for comparison.'}
+          </p>
+        </div>
+        {!caseId && (
+          <label className="btn-primary" style={{ cursor: 'pointer', fontSize: '0.82rem', padding: '7px 12px' }}>
+            {standaloneUploading ? 'Screening…' : '+ Screen Another File'}
+            <input type="file" accept=".pdf,.png,.jpg,.jpeg,.webp,.txt" onChange={handleStandaloneUpload} style={{ display: 'none' }} disabled={standaloneUploading} />
+          </label>
+        )}
       </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(310px, 1fr))', gap: '12px' }}>
-        {items.map((item) => {
+      {/* Interactive Filter & Search Bar */}
+      <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' }}>
+        <input
+          type="search"
+          placeholder="Filter by filename…"
+          value={searchQuery}
+          onChange={(e) => setSearchQuery(e.target.value)}
+          style={{ padding: '6px 10px', borderRadius: '8px', border: '1px solid var(--rule)', background: 'var(--surface)', color: 'var(--ink)', fontSize: '0.82rem', minWidth: '180px' }}
+        />
+        {['ALL', 'REVIEW_SUGGESTED', 'HIGH_PRIORITY_REVIEW', 'INCONCLUSIVE', 'NO_SIGNIFICANT_INDICATORS'].map((st) => (
+          <button
+            key={st}
+            type="button"
+            className={filterStatus === st ? 'btn-primary' : 'btn-secondary'}
+            style={{ fontSize: '0.75rem', padding: '5px 10px' }}
+            onClick={() => setFilterStatus(st)}
+          >
+            {st === 'ALL' ? `All (${items.length})` : st.replace(/_/g, ' ')}
+          </button>
+        ))}
+      </div>
+
+      {/* Evidence Cards */}
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(320px, 1fr))', gap: '12px' }}>
+        {filteredItems.map((item) => {
           const a = item.analysis
           const badge = STATUS_LABELS[a?.overall_review_status] || STATUS_LABELS.INCONCLUSIVE
           return (
@@ -126,63 +250,61 @@ export default function EvidenceAuthenticityView({ caseId }) {
               key={item.document_id}
               style={{
                 border: '1px solid var(--rule)',
-                borderRadius: '10px',
+                borderRadius: '12px',
                 padding: '14px',
                 background: 'var(--surface)',
                 display: 'flex',
                 flexDirection: 'column',
-                gap: '8px',
+                gap: '10px',
               }}
             >
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '8px' }}>
-                <strong style={{ fontSize: '0.92rem', wordBreak: 'break-word' }}>📄 {item.filename}</strong>
+                <div>
+                  <strong style={{ fontSize: '0.92rem', wordBreak: 'break-word' }}>📄 {item.filename}</strong>
+                  <div style={{ fontSize: '0.72rem', color: 'var(--ink-muted)', marginTop: '2px' }}>
+                    Mode: <strong>{a?.forensic_mode || 'STANDARD'}</strong> · SHA-256: {(item.file_hash || a?.sha256 || '').slice(0, 12)}…
+                  </div>
+                </div>
                 {a && (
-                  <span style={{ fontSize: '0.72rem', padding: '2px 8px', borderRadius: '999px', background: badge.bg, color: badge.color, whiteSpace: 'nowrap' }}>
+                  <span style={{ fontSize: '0.72rem', padding: '3px 8px', borderRadius: '999px', background: badge.bg, color: badge.color, whiteSpace: 'nowrap', fontWeight: 600 }}>
                     {badge.text}
                   </span>
                 )}
               </div>
 
               {a ? (
-                <div style={{ fontSize: '0.8rem', display: 'flex', flexDirection: 'column', gap: '4px', color: 'var(--ink-muted)' }}>
-                  <div>File Integrity: <strong style={{ color: 'var(--ink)' }}>{a.integrity === 'VERIFIED' ? '✓ Verified since upload' : a.integrity}</strong></div>
-                  <div>Provenance: <strong style={{ color: 'var(--ink)' }}>{a.provenance === 'NOT_PRESENT' ? '? No verifiable provenance found' : a.provenance}</strong></div>
-                  <div>Metadata: <strong style={{ color: 'var(--ink)' }}>{a.metadata}</strong></div>
-                  <div>Metadata Synthetic: <strong style={{ color: 'var(--ink)' }}>{a.metadata_synthetic_signal?.signal || a.synthetic_content_signal}</strong></div>
-                  <div>
-                    Pixel Synthetic Detector:{' '}
-                    <strong style={{ color: a.pixel_synthetic_signal?.executed ? '#34d399' : '#94a3b8' }}>
-                      {a.pixel_synthetic_signal?.executed ? `✓ Executed (${a.pixel_synthetic_signal.signal})` : '— Not available'}
-                    </strong>
-                  </div>
-                  {a.pixel_synthetic_signal?.model && (
-                    <div>Model: <strong style={{ color: 'var(--ink)' }}>{a.pixel_synthetic_signal.model}</strong></div>
+                <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+                  <SignalPill label="Integrity" signal={a.integrity || 'UNAVAILABLE'} />
+                  <SignalPill label="Spectral" signal={a.pixel_synthetic_signal?.signal} />
+                  {a.pretrained_ml_signal?.executed && (
+                    <SignalPill label="Pretrained ML" signal={a.pretrained_ml_signal.signal} />
                   )}
-                  <div>Manipulation Analysis: <strong style={{ color: 'var(--ink)' }}>{a.manipulation_analysis?.signal || a.manipulation_signal}</strong></div>
-                  <div>Timeline: <strong style={{ color: 'var(--ink)' }}>{a.timeline_consistency}</strong></div>
+                  <SignalPill label="Manipulation" signal={a.manipulation_analysis?.signal || a.manipulation_signal} />
                 </div>
               ) : (
                 <p style={{ fontSize: '0.8rem', color: 'var(--ink-muted)', margin: 0 }}>Not yet screened for integrity & metadata indicators.</p>
               )}
 
-              <div style={{ display: 'flex', gap: '8px', marginTop: 'auto', paddingTop: '6px' }}>
-                <button
-                  type="button"
-                  className="btn-primary"
-                  style={{ fontSize: '0.8rem', padding: '6px 10px' }}
-                  disabled={analyzingId === item.document_id}
-                  onClick={() => runAnalyze(item.document_id)}
-                >
-                  {analyzingId === item.document_id ? 'Screening…' : a ? '↻ Re-Screen' : '🛡️ Run Screening'}
-                </button>
+              <div style={{ display: 'flex', gap: '8px', marginTop: 'auto', paddingTop: '4px' }}>
+                {caseId && (
+                  <button
+                    type="button"
+                    className="btn-primary"
+                    style={{ fontSize: '0.8rem', padding: '6px 10px' }}
+                    disabled={analyzingId === item.document_id}
+                    onClick={() => runAnalyze(item.document_id)}
+                  >
+                    {analyzingId === item.document_id ? 'Screening…' : a ? '↻ Re-Screen' : '🛡️ Run Screening'}
+                  </button>
+                )}
                 {a && (
                   <button
                     type="button"
                     className="btn-secondary"
-                    style={{ fontSize: '0.8rem', padding: '6px 10px' }}
-                    onClick={() => setSelected(a)}
+                    style={{ fontSize: '0.8rem', padding: '6px 10px', flex: 1 }}
+                    onClick={() => { setSelected(a); setDrawerTab('overview'); setReviewSavedMsg('') }}
                   >
-                    View Analysis
+                    🔍 View Full Forensic Report
                   </button>
                 )}
               </div>
@@ -191,67 +313,267 @@ export default function EvidenceAuthenticityView({ caseId }) {
         })}
       </div>
 
+      {/* Interactive Forensic Report Drawer */}
       {selected && (
         <div className="doc-split-drawer-backdrop" onClick={() => setSelected(null)} role="presentation">
-          <aside className="doc-split-drawer-panel page-enter" onClick={(e) => e.stopPropagation()} role="dialog" aria-label="Evidence Authenticity Analysis">
+          <aside className="doc-split-drawer-panel page-enter" style={{ width: 'min(94vw, 880px)', maxWidth: '880px' }} onClick={(e) => e.stopPropagation()} role="dialog" aria-label="Evidence Authenticity Analysis">
             <header className="doc-split-drawer-header">
               <div>
-                <div className="drawer-eyebrow"><span>🛡️</span><span>EVIDENCE INTEGRITY & RISK REPORT</span></div>
+                <div className="drawer-eyebrow"><span>🛡️</span><span>DIGITAL EVIDENCE FORENSIC REPORT · {selected.forensic_mode || 'STANDARD'} MODE</span></div>
                 <h3 className="drawer-title">{selected.filename}</h3>
-                <span className="drawer-page-chip">SHA-256: {(selected.sha256 || '').slice(0, 16)}…</span>
+                <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', marginTop: '6px' }}>
+                  <span className="drawer-page-chip">SHA-256: {(selected.sha256 || '').slice(0, 16)}…</span>
+                  <span className="drawer-page-chip">Agreement: {selected.detector_agreement?.status || 'INSUFFICIENT_SIGNALS'}</span>
+                  {selected.synthetic_content_assessment && (
+                    <span className="drawer-page-chip">{selected.synthetic_content_assessment}</span>
+                  )}
+                </div>
               </div>
               <button type="button" className="drawer-close-btn" onClick={() => setSelected(null)}>✕</button>
             </header>
 
+            {/* Interactive Drawer Tabs */}
+            <div style={{ display: 'flex', gap: '6px', padding: '10px 18px', borderBottom: '1px solid var(--rule)', flexWrap: 'wrap' }}>
+              {[
+                ['overview', '📊 Detectors & Why Flagged'],
+                ['crops', '🔲 Multi-Crop & Scale'],
+                ['camera', '📷 Camera & Trace'],
+                ['custody', '⛓ Chain of Custody'],
+                ['review', '⚖️ Human Review'],
+              ].map(([id, lbl]) => (
+                <button
+                  key={id}
+                  type="button"
+                  className={drawerTab === id ? 'btn-primary' : 'btn-secondary'}
+                  style={{ fontSize: '0.78rem', padding: '5px 10px' }}
+                  onClick={() => setDrawerTab(id)}
+                >
+                  {lbl}
+                </button>
+              ))}
+            </div>
+
             <div className="doc-split-drawer-body">
-              {selected.execution_trace && (
-                <div className="drawer-reason-card">
-                  <strong>Detector Execution Trace</strong>
-                  <div style={{ fontSize: '0.8rem', marginTop: '6px', display: 'flex', flexDirection: 'column', gap: '4px' }}>
-                    <div>Integrity Check: <strong>{selected.execution_trace.integrity_analysis?.executed ? '✓ Executed' : '— Skipped'}</strong></div>
-                    <div>Metadata Analysis: <strong>{selected.execution_trace.metadata_analysis?.executed ? '✓ Executed' : '— Unavailable'}</strong></div>
-                    <div>Provenance Check: <strong>{selected.execution_trace.provenance_analysis?.executed ? '✓ Executed' : '— Unsupported'}</strong></div>
-                    <div>
-                      Pixel Synthetic Detector:{' '}
-                      <strong>{selected.execution_trace.pixel_synthetic_analysis?.executed ? `✓ Executed (${selected.execution_trace.pixel_synthetic_analysis.model}, ${selected.execution_trace.pixel_synthetic_analysis.latency_ms} ms)` : '— Not available'}</strong>
+              {drawerTab === 'overview' && (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                  <ScoreMeter
+                    title="Spectral Forensic Heuristic"
+                    subtitle={selected.pixel_synthetic_signal?.model || 'numpy-spectral-forensic-v1'}
+                    executed={selected.pixel_synthetic_signal?.executed}
+                    rawScore={selected.pixel_synthetic_signal?.raw_score}
+                    signal={selected.pixel_synthetic_signal?.signal}
+                  />
+                  <ScoreMeter
+                    title="Pretrained ML Synthetic-Image Classifier"
+                    subtitle={selected.pretrained_ml_signal?.executed ? `${selected.pretrained_ml_signal.model} (ONNX Runtime)` : 'Not configured in Standard Mode'}
+                    executed={selected.pretrained_ml_signal?.executed}
+                    rawScore={selected.pretrained_ml_signal?.raw_score}
+                    signal={selected.pretrained_ml_signal?.signal}
+                  />
+                  <ScoreMeter
+                    title="Manipulation / Recompression Analysis"
+                    subtitle={(selected.manipulation_analysis?.methods || []).join(', ') || 'ELA + EXIF software check'}
+                    executed={selected.manipulation_analysis?.executed}
+                    rawScore={null}
+                    signal={selected.manipulation_analysis?.signal}
+                  />
+                  {selected.reasons?.length > 0 && (
+                    <div className="drawer-reason-card">
+                      <strong>Why Was This Flagged?</strong>
+                      <ul style={{ margin: '6px 0 0 16px', padding: 0 }}>
+                        {selected.reasons.map((r, i) => <li key={i}>{r}</li>)}
+                      </ul>
                     </div>
-                    <div>Manipulation Analysis: <strong>{selected.execution_trace.manipulation_analysis?.executed ? '✓ Executed' : '— Skipped'}</strong></div>
+                  )}
+                  <div className="drawer-reason-card">
+                    <strong>Limitations & Legal Notice</strong>
+                    <ul style={{ margin: '6px 0 0 16px', padding: 0, fontSize: '0.78rem' }}>
+                      {(selected.limitations || []).map((l, i) => <li key={i}>{l}</li>)}
+                    </ul>
                   </div>
                 </div>
               )}
 
-              {selected.reasons?.length > 0 && (
-                <div className="drawer-reason-card">
-                  <strong>Why Flags Were Raised</strong>
-                  <ul style={{ margin: '6px 0 0 16px', padding: 0 }}>
-                    {selected.reasons.map((r, i) => <li key={i}>{r}</li>)}
-                  </ul>
+              {drawerTab === 'crops' && (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                  {selected.multi_crop_analysis?.executed ? (
+                    <div>
+                      <strong>Multi-Crop Consistency: {selected.multi_crop_analysis.crop_consistency}</strong>
+                      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(150px, 1fr))', gap: '8px', marginTop: '8px' }}>
+                        {(selected.multi_crop_analysis.crops || []).map((c) => (
+                          <div key={c.crop} style={{ padding: '8px', borderRadius: '8px', border: '1px solid var(--rule)', fontSize: '0.78rem' }}>
+                            <div style={{ fontWeight: 600, marginBottom: '4px' }}>{c.crop}</div>
+                            <SignalPill signal={c.signal} />
+                            {c.raw_score != null && <div style={{ fontSize: '0.7rem', color: 'var(--ink-muted)', marginTop: '4px' }}>Score: {c.raw_score}</div>}
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="drawer-reason-card">Multi-crop analysis was skipped by the Adaptive Forensic Router (early-stopped on clear low-risk global agreement).</div>
+                  )}
+                  {selected.multi_scale_analysis?.executed && (
+                    <div className="drawer-reason-card">
+                      <strong>Multi-Scale Consistency: {selected.multi_scale_analysis.scale_consistency}</strong>
+                      <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginTop: '8px' }}>
+                        {(selected.multi_scale_analysis.scales || []).map((s) => (
+                          <SignalPill key={s.scale_px} label={`${s.scale_px}px`} signal={s.signal} />
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                  {selected.regional_synthetic_map?.executed && (
+                    <div className="drawer-reason-card">
+                      <strong>3×3 Regional Synthetic-Signal Map</strong>
+                      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '6px', marginTop: '8px', maxWidth: '320px' }}>
+                        {(selected.regional_synthetic_map.tiles || []).map((t, i) => (
+                          <div key={i} style={{ padding: '6px', borderRadius: '6px', border: '1px solid var(--rule)', textAlign: 'center', fontSize: '0.72rem' }}>
+                            <SignalPill signal={t.signal} />
+                            <div style={{ color: 'var(--ink-muted)', marginTop: '2px' }}>{t.raw_score}</div>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                  {selected.manipulation_analysis?.ela_heatmap_b64 && (
+                    <div className="drawer-reason-card">
+                      <strong>ELA Recompression Residual Preview</strong>
+                      <div style={{ marginTop: '8px' }}>
+                        <img
+                          src={`data:image/jpeg;base64,${selected.manipulation_analysis.ela_heatmap_b64}`}
+                          alt="ELA Residual Preview"
+                          style={{ width: '180px', height: '180px', objectFit: 'cover', borderRadius: '8px', border: '1px solid var(--rule)' }}
+                        />
+                      </div>
+                    </div>
+                  )}
                 </div>
               )}
 
-              <div className="drawer-reason-card">
-                <strong>Limitations</strong>
-                <ul style={{ margin: '6px 0 0 16px', padding: 0, fontSize: '0.8rem' }}>
-                  {(selected.limitations || []).map((l, i) => <li key={i}>{l}</li>)}
-                </ul>
-              </div>
-
-              <div className="drawer-reason-card">
-                <strong>Human Review Decision (Final Layer)</strong>
-                <textarea
-                  rows={2}
-                  placeholder="Add reviewer notes…"
-                  value={reviewNote}
-                  onChange={(e) => setReviewNote(e.target.value)}
-                  style={{ width: '100%', marginTop: '6px', padding: '6px 8px', borderRadius: '6px', border: '1px solid var(--rule)', background: 'var(--surface)', color: 'var(--ink)' }}
-                />
-                <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', marginTop: '8px' }}>
-                  <button type="button" className="source-inspect-btn" disabled={savingReview} onClick={() => submitReview(selected.evidence_id, 'MARK_REVIEWED')}>✓ Mark Reviewed</button>
-                  <button type="button" className="source-inspect-btn" disabled={savingReview} onClick={() => submitReview(selected.evidence_id, 'CONFIRM_CONCERN')}>⚠ Confirm Concern</button>
-                  <button type="button" className="source-inspect-btn" disabled={savingReview} onClick={() => submitReview(selected.evidence_id, 'DISMISS_CONCERN')}>Dismiss Concern</button>
-                  <button type="button" className="source-inspect-btn" disabled={savingReview} onClick={() => submitReview(selected.evidence_id, 'REQUEST_FORENSIC_VERIFICATION')}>🔬 Request External Verification</button>
+              {drawerTab === 'camera' && (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                  {selected.camera_origin_analysis?.executed ? (
+                    <div className="drawer-reason-card">
+                      <strong>Camera-Origin Forensic Indicators ({selected.camera_origin_analysis.overall_camera_origin_support})</strong>
+                      <div style={{ fontSize: '0.8rem', marginTop: '6px' }}>
+                        <div>CFA: {selected.camera_origin_analysis.cfa?.status} · Noise: {selected.camera_origin_analysis.noise_consistency?.status} · EXIF Camera: {selected.camera_origin_analysis.exif_camera_info?.status}</div>
+                        <div style={{ fontSize: '0.72rem', color: 'var(--ink-muted)', marginTop: '4px' }}>{selected.camera_origin_analysis.disclaimer}</div>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="drawer-reason-card">Camera-origin analysis is only applicable to image files.</div>
+                  )}
+                  <div className="drawer-reason-card">
+                    <strong>Adaptive Router Stages Executed</strong>
+                    <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', marginTop: '6px' }}>
+                      {(selected.adaptive_router_stages || ['GLOBAL']).map((st) => (
+                        <span key={st} className="drawer-page-chip">✓ {st}</span>
+                      ))}
+                    </div>
+                  </div>
                 </div>
-              </div>
+              )}
+
+              {drawerTab === 'custody' && (
+                <div className="drawer-reason-card">
+                  <div style={{ display: 'flex', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap' }}>
+                    <strong>Append-Only Chain of Custody</strong>
+                    <button
+                      type="button"
+                      className="source-inspect-btn"
+                      onClick={async () => {
+                        const url = caseId
+                          ? `${API_BASE}/cases/${caseId}/evidence/${selected.evidence_id}/audit-report/json`
+                          : `${API_BASE}/evidence/${selected.evidence_id}/audit-report/json`
+                        const res = await apiFetch(url, { method: 'POST' })
+                        const data = await res.json()
+                        if (res.ok) {
+                          const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' })
+                          const downloadUrl = URL.createObjectURL(blob)
+                          const a = document.createElement('a')
+                          a.href = downloadUrl
+                          a.download = `evidence-audit-${selected.evidence_id}.json`
+                          a.click()
+                          URL.revokeObjectURL(downloadUrl)
+                        }
+                      }}
+                    >
+                      ↓ Export JSON Audit Report
+                    </button>
+                    <button
+                      type="button"
+                      className="source-inspect-btn"
+                      onClick={async () => {
+                        const url = caseId
+                          ? `${API_BASE}/cases/${caseId}/evidence/${selected.evidence_id}/audit-report/pdf`
+                          : `${API_BASE}/evidence/${selected.evidence_id}/audit-report/pdf`
+                        const res = await apiFetch(url, { method: 'POST' })
+                        if (!res.ok) return
+                        const blob = await res.blob()
+                        const downloadUrl = URL.createObjectURL(blob)
+                        const a = document.createElement('a')
+                        a.href = downloadUrl
+                        a.download = `evidence-audit-${selected.evidence_id}.pdf`
+                        a.click()
+                        URL.revokeObjectURL(downloadUrl)
+                      }}
+                    >
+                      ↓ Export PDF Audit Report
+                    </button>
+                  </div>
+                  {custodyEvents.length === 0 ? (
+                    <p style={{ fontSize: '0.8rem', color: 'var(--ink-muted)' }}>No custody events recorded for this evidence.</p>
+                  ) : (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', marginTop: '8px' }}>
+                      {custodyEvents.map((ev) => (
+                        <div key={ev.event_id} style={{ padding: '8px', borderRadius: '6px', borderBottom: '1px solid var(--rule)', fontSize: '0.78rem' }}>
+                          <strong>{ev.event_type}</strong>
+                          <div style={{ color: 'var(--ink-muted)', marginTop: '2px' }}>{ev.timestamp} · actor: {ev.actor_id}</div>
+                          {ev.details && <div style={{ marginTop: '3px' }}>{JSON.stringify(ev.details)}</div>}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {drawerTab === 'review' && (
+                <div className="drawer-reason-card">
+                  <strong>Human Review Decision (Final Layer)</strong>
+                  <textarea
+                    rows={3}
+                    placeholder="Add reviewer notes…"
+                    value={reviewNote}
+                    onChange={(e) => setReviewNote(e.target.value)}
+                    style={{ width: '100%', marginTop: '8px', padding: '8px', borderRadius: '6px', border: '1px solid var(--rule)', background: 'var(--surface)', color: 'var(--ink)' }}
+                  />
+                  <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', marginTop: '8px' }}>
+                    <button type="button" className="source-inspect-btn" disabled={savingReview} onClick={() => submitReview(selected.evidence_id, 'MARK_REVIEWED')}>✓ Mark Reviewed</button>
+                    <button type="button" className="source-inspect-btn" disabled={savingReview} onClick={() => submitReview(selected.evidence_id, 'CONFIRM_CONCERN')}>⚠ Confirm Concern</button>
+                    <button type="button" className="source-inspect-btn" disabled={savingReview} onClick={() => submitReview(selected.evidence_id, 'DISMISS_CONCERN')}>Dismiss Concern</button>
+                    <button type="button" className="source-inspect-btn" disabled={savingReview} onClick={() => submitReview(selected.evidence_id, 'REQUEST_EXTERNAL_FORENSIC_REVIEW')}>🔬 Request External Forensic Review</button>
+                    <button type="button" className="source-inspect-btn" disabled={savingReview} onClick={() => submitReview(selected.evidence_id, 'ACCEPT_FOR_ANALYSIS')}>✓ Accept for Analysis</button>
+                    <button type="button" className="source-inspect-btn" disabled={savingReview} onClick={() => submitReview(selected.evidence_id, 'EXCLUDE_FROM_ANALYSIS')}>✕ Exclude from Analysis</button>
+                  </div>
+                  {reviewSavedMsg && <div style={{ color: '#34d399', fontSize: '0.8rem', marginTop: '8px' }}>{reviewSavedMsg}</div>}
+                  <div style={{ fontSize: '0.72rem', color: 'var(--ink-muted)', marginTop: '6px' }}>
+                    Note: Accept/Exclude are internal workflow statuses, not legal admissibility findings.
+                  </div>
+                  {Array.isArray(selected.reviews) && selected.reviews.length > 0 && (
+                    <div style={{ marginTop: '12px', borderTop: '1px solid var(--rule)', paddingTop: '8px' }}>
+                      <strong style={{ fontSize: '0.8rem' }}>Review History ({selected.reviews.length})</strong>
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', marginTop: '6px' }}>
+                        {selected.reviews.map((rv) => (
+                          <div key={rv.id} style={{ fontSize: '0.76rem', padding: '6px 8px', borderRadius: '6px', background: 'rgba(255,255,255,0.03)' }}>
+                            <strong>{rv.action}</strong> {rv.note ? `— ${rv.note}` : ''}
+                            <div style={{ fontSize: '0.68rem', color: 'var(--ink-muted)' }}>{rv.created_at}</div>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
           </aside>
         </div>

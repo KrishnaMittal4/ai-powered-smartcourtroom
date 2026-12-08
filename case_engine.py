@@ -479,6 +479,21 @@ def get_or_build_evidence_graph(user_id: int, case_id: str, client=None):
     if intel:
         from legal_evidence_graph import build_evidence_graph_from_intelligence
         graph = build_evidence_graph_from_intelligence(intel)
+        from trust_pipeline import get_case_trust_index
+        trust_idx = get_case_trust_index(user_id, case_id)
+        for node in graph.get("nodes") or []:
+            if str(node.get("type") or "").lower() == "evidence":
+                sf = str(node.get("source_file") or node.get("label") or "").lower()
+                did = str(node.get("document_id") or "")
+                t = trust_idx.get(did) or trust_idx.get(sf)
+                if t:
+                    node["evidence_trust"] = {
+                        "overall_review_status": t.get("overall_review_status"),
+                        "integrity_status": t.get("integrity_status"),
+                        "provenance_status": t.get("provenance_status"),
+                        "spectral_synthetic_signal": t.get("spectral_synthetic_signal"),
+                        "corroboration_status": t.get("corroboration_status"),
+                    }
         return {
             **graph,
             "intelligence_status": intel_res.get("status", "ready"),
@@ -613,6 +628,18 @@ def get_or_build_evidence_matrix(user_id: int, case_id: str):
         tl_res = get_or_build_timeline(user_id, case_id)
         graph_res = get_or_build_evidence_graph(user_id, case_id)
         matrix = build_evidence_matrix(intel, gaps_res, tl_res, graph_res, docs)
+        from trust_pipeline import get_case_trust_index
+        trust_idx = get_case_trust_index(user_id, case_id)
+        for row in matrix.get("rows") or []:
+            row_trusts = []
+            for src in row.get("sources") or []:
+                did = str(src.get("document_id") or "")
+                dname = str(src.get("document_name") or "").lower()
+                t = trust_idx.get(did) or trust_idx.get(dname)
+                if t:
+                    src["evidence_trust"] = t
+                    row_trusts.append(t.get("overall_review_status", "NOT_ANALYZED"))
+            row["evidence_trust_summary"] = row_trusts[0] if row_trusts else "NOT_ANALYZED"
         return {
             **matrix,
             "intelligence_status": intel_res.get("status", "ready"),

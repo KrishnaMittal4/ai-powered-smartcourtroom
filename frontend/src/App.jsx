@@ -998,7 +998,20 @@ export default function App({ user, onLogout }) {
       />
       {evidenceIntegrityOpen && (
         <div className="doc-split-drawer-backdrop" onClick={() => setEvidenceIntegrityOpen(false)} role="presentation">
-          <aside className="doc-split-drawer-panel page-enter" style={{ width: 'min(94vw, 960px)', maxWidth: '960px' }} onClick={(e) => e.stopPropagation()} role="dialog" aria-label="Evidence Integrity">
+          <aside
+            className="doc-split-drawer-panel page-enter"
+            style={{
+              width: '100vw',
+              maxWidth: '100vw',
+              height: '100vh',
+              maxHeight: '100vh',
+              borderRadius: 0,
+              background: 'radial-gradient(circle at 18% 12%, rgba(99, 102, 241, 0.14), transparent 42%), radial-gradient(circle at 82% 85%, rgba(212, 175, 55, 0.10), transparent 45%), var(--bg, #0b0f19)',
+            }}
+            onClick={(e) => e.stopPropagation()}
+            role="dialog"
+            aria-label="Evidence Integrity"
+          >
             <header className="doc-split-drawer-header">
               <div>
                 <div className="drawer-eyebrow"><span>🛡️</span><span>STAGE 1: EVIDENCE TRUST</span></div>
