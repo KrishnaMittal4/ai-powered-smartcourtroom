@@ -73,3 +73,14 @@ supabase/.temp/
 
 # Local forensic model weights
 models/
+
+# Forensic benchmark downloaded/transformed images
+evaluation_data/forensic_benchmark/public/
+evaluation_data/forensic_benchmark/transformed/
+
+evaluation_data/smogy_enhancement/validation/
+evaluation_data/smogy_enhancement/test/
+
+evaluation_data/visual_forensics_benchmark/original/
+evaluation_data/visual_forensics_benchmark/masks/
+evaluation_data/visual_forensics_benchmark/transformed/

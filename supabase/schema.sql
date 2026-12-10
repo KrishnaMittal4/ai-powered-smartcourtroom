@@ -107,6 +107,51 @@ create table if not exists public.case_runtime_cache (
   updated_at timestamptz default now(), primary key(user_id,case_id,kind)
 );
 
+-- Evidence integrity, identity, custody, and standalone review persistence.
+create table if not exists public.evidence_identity (
+  evidence_id text primary key,
+  source_type text not null,
+  case_id text,
+  user_id text not null,
+  original_filename text not null default '',
+  validated_mime_type text,
+  file_size bigint not null default 0,
+  original_sha256 text not null,
+  upload_timestamp timestamptz not null default now(),
+  uploader_id text not null,
+  storage_reference text not null default '',
+  created_at timestamptz not null default now()
+);
+create unique index if not exists idx_evidence_identity_owner on public.evidence_identity(user_id,evidence_id);
+create index if not exists idx_evidence_identity_case on public.evidence_identity(case_id);
+create index if not exists idx_evidence_identity_sha on public.evidence_identity(original_sha256);
+
+create table if not exists public.evidence_custody_event (
+  event_id uuid primary key default gen_random_uuid(),
+  evidence_id text not null,
+  case_id text,
+  user_id text not null,
+  event_type text not null,
+  timestamp timestamptz not null default now(),
+  actor_id text not null,
+  analysis_version text,
+  details_json jsonb not null default '{}'::jsonb
+);
+create index if not exists idx_evd_custody_evidence_time on public.evidence_custody_event(evidence_id,timestamp);
+create index if not exists idx_evd_custody_owner on public.evidence_custody_event(user_id,timestamp);
+
+create table if not exists public.standalone_evidence_analysis (
+  id text primary key,
+  evidence_id text not null unique,
+  user_id text not null,
+  sha256 text not null,
+  analysis_version text not null,
+  findings jsonb not null default '{}'::jsonb,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+create index if not exists idx_standalone_owner on public.standalone_evidence_analysis(user_id,evidence_id);
+
 -- Backend-only architecture: deny anonymous/authenticated direct table access.
 alter table public.lexai_users enable row level security;
 alter table public.cases enable row level security;
@@ -141,3 +186,79 @@ create table if not exists public.rag_feedback (
 create index if not exists idx_rag_feedback_qtype on public.rag_feedback(query_type);
 create index if not exists idx_rag_feedback_source on public.rag_feedback(correct_source);
 alter table public.rag_feedback enable row level security;
+
+-- Forensic records are backend-only. No direct authenticated client policies.
+alter table public.evidence_identity enable row level security;
+alter table public.evidence_custody_event enable row level security;
+alter table public.standalone_evidence_analysis enable row level security;
+
+create table if not exists public.evidence_authenticity_analysis (
+  id text primary key,
+  evidence_id text not null,
+  case_id text,
+  user_id text not null,
+  sha256 text not null,
+  analysis_version text not null,
+  integrity_status text not null,
+  provenance_status text not null,
+  metadata_status text not null,
+  synthetic_signal text not null,
+  manipulation_signal text not null,
+  corroboration_status text not null,
+  timeline_status text not null,
+  overall_review_status text not null,
+  findings jsonb not null default '{}'::jsonb,
+  limitations jsonb not null default '[]'::jsonb,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+create index if not exists idx_evd_auth_case_evidence on public.evidence_authenticity_analysis(case_id,evidence_id,sha256,analysis_version);
+alter table public.evidence_authenticity_analysis enable row level security;
+
+create table if not exists public.evidence_review (
+  id text primary key,
+  analysis_id text references public.evidence_authenticity_analysis(id) on delete cascade,
+  evidence_id text not null,
+  case_id text,
+  reviewer_user_id text not null,
+  action text not null,
+  note text default '',
+  review_snapshot jsonb not null default '{}'::jsonb,
+  created_at timestamptz not null default now()
+);
+create index if not exists idx_evidence_review_owner on public.evidence_review(reviewer_user_id,evidence_id,created_at);
+alter table public.evidence_review enable row level security;
+
+create table if not exists public.human_correction_dataset (
+  id text primary key,
+  evidence_id text not null,
+  case_id text,
+  ai_assessment text not null,
+  reviewer_action text not null,
+  reason text default '',
+  analysis_version text not null,
+  created_at timestamptz not null default now()
+);
+alter table public.human_correction_dataset enable row level security;
+
+create table if not exists public.audit_report (
+  report_id uuid primary key default gen_random_uuid(),
+  evidence_id text not null,
+  analysis_id text,
+  case_id text,
+  user_id text not null,
+  report_format text not null,
+  report_sha256 text not null,
+  signing_status text not null default 'UNSIGNED',
+  generated_at timestamptz not null default now()
+);
+create index if not exists idx_audit_report_owner on public.audit_report(user_id,evidence_id,generated_at);
+alter table public.audit_report enable row level security;
+
+drop policy if exists "Users manage own evidence identity" on public.evidence_identity;
+drop policy if exists "Users manage own evidence authenticity" on public.evidence_authenticity_analysis;
+drop policy if exists "Users manage own evidence reviews" on public.evidence_review;
+drop policy if exists "Users manage own evidence custody" on public.evidence_custody_event;
+drop policy if exists "Users manage own standalone evidence" on public.standalone_evidence_analysis;
+drop policy if exists "Users manage own human corrections" on public.human_correction_dataset;
+drop policy if exists "Users manage own audit reports" on public.audit_report;

@@ -255,9 +255,35 @@ def citation_verifier_node(state: MootCourtState) -> Dict[str, Any]:
     history = list(state.get("node_history", []))
     history.append("citation_verifier")
 
-    raw_text = state.get("raw_judgment_text", "")
-    if not raw_text and state.get("judgment_chunks"):
-        raw_text = " ".join([c.get("text", "") for c in state["judgment_chunks"]])
+    raw_text = state.get("raw_judgment_text")
+    grounding_sources: List[Dict[str, Any]] = []
+    if not isinstance(raw_text, str) or not raw_text.strip():
+        source_passages = state.get("judgment_chunks") or []
+        if not source_passages:
+            source_passages = (
+                list(state.get("petitioner_passages") or [])
+                + list(state.get("respondent_passages") or [])
+            )
+        raw_text = "\n".join(
+            text
+            for passage in source_passages
+            if isinstance(passage, dict)
+            for text in [passage.get("raw_text") or passage.get("text") or ""]
+            if isinstance(text, str) and text.strip()
+        )
+        seen_sources = set()
+        for passage in source_passages:
+            if not isinstance(passage, dict):
+                continue
+            provenance = {
+                key: passage[key]
+                for key in ("source_file", "page", "block_id", "case_name")
+                if passage.get(key) is not None
+            }
+            source_key = tuple(provenance.items())
+            if provenance and source_key not in seen_sources:
+                grounding_sources.append(provenance)
+                seen_sources.add(source_key)
 
     pet_arg = state.get("petitioner_argument", "")
     resp_arg = state.get("respondent_argument", "")
@@ -265,6 +291,8 @@ def citation_verifier_node(state: MootCourtState) -> Dict[str, Any]:
 
     from moot_court_pdf_engine import verify_grounded_claims
     stats = verify_grounded_claims(raw_text, [pet_arg, resp_arg, bench_verdict])
+    if grounding_sources:
+        stats["grounding_sources"] = grounding_sources
 
     return {
         "verification_stats": stats,
@@ -346,8 +374,12 @@ def run_moot_court_graph(
         "dispute": final_state["dispute"],
         "judgment_meta": final_state.get("judgment_meta"),
         "verification_stats": final_state.get("verification_stats", {
-            "grounding_score": 100.0,
-            "is_strictly_grounded": True,
+            "verified": False,
+            "status": "NO_TEXT_TO_VERIFY",
+            "reason": "No argument text was available for citation verification.",
+            "citations": [],
+            "grounding_score": 0.0,
+            "is_strictly_grounded": False,
             "claims_checked": [],
         }),
         "petitioner": {

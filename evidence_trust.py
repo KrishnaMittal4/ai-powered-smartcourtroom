@@ -86,59 +86,77 @@ def evaluate_synthetic_content_policy(
     pretrained_signal: str,
     agreement_status: str,
     stability: str = "INCONCLUSIVE",
+    pretrained_executed: bool = True,
+    c2pa_verified: bool = False,
+    camera_origin_support: str = "INCONCLUSIVE",
 ) -> Dict[str, Any]:
-    """General decision/fusion policy for synthetic-content assessment.
+    """Pretrained-Primary Forensic Fusion Policy.
 
-    Never returns binary 'fake'/'real'. Keeps heuristic spectral signal and
-    learned pretrained ML signal separate, and surfaces uncertainty when they disagree.
+    - Pretrained ONNX = PRIMARY_SYNTHETIC_CLASSIFIER
+    - Spectral = SECONDARY_FORENSIC_HEURISTIC
+    - Keeps classification separate from reliability and detector agreement.
     """
     sp = spectral_signal if spectral_signal in {"LOW", "MODERATE", "ELEVATED"} else "INCONCLUSIVE"
     ml = pretrained_signal if pretrained_signal in {"LOW", "MODERATE", "ELEVATED"} else "INCONCLUSIVE"
 
-    if sp == "INCONCLUSIVE" and ml == "INCONCLUSIVE":
+    # Standard Mode / Model Failure: Pretrained ML did not execute
+    if not pretrained_executed or ml == "INCONCLUSIVE":
         return {
-            "synthetic_content_assessment": "INCONCLUSIVE",
+            "primary_detector": "PRETRAINED_ML",
+            "primary_detector_status": "UNAVAILABLE",
+            "secondary_detector": "SPECTRAL_HEURISTIC",
+            "synthetic_content_assessment": "LIMITED_FORENSIC_SCREENING",
+            "synthetic_assessment_reliability": "LOW",
             "recommended_overall_status": "INCONCLUSIVE",
-            "reason": "Neither spectral nor pretrained synthetic-content detector executed.",
+            "reason": "Learned synthetic-content classifier was not executed in this mode; limited spectral screening only.",
         }
-    if agreement_status == "DISAGREEMENT" or {sp, ml} == {"LOW", "ELEVATED"}:
+
+    # Conflicting verified provenance or strong camera-origin
+    has_strong_conflict = c2pa_verified or (camera_origin_support == "STRONG" and sp == "LOW")
+
+    if ml == "ELEVATED":
+        if has_strong_conflict:
+            rel = "LOW"
+            reason = "Primary pretrained detector produced ELEVATED, but verified provenance or strong camera-origin indicators conflict."
+        elif sp == "ELEVATED" and stability != "LOW":
+            rel = "HIGH"
+            reason = "Primary pretrained detector and secondary spectral heuristic both produced ELEVATED signals."
+        elif sp == "LOW":
+            rel = "MODERATE"
+            reason = "Primary pretrained detector produced ELEVATED; secondary spectral heuristic produced LOW (disagreement preserved)."
+        else:
+            rel = "MODERATE"
+            reason = f"Primary pretrained detector produced ELEVATED (spectral={sp})."
         return {
-            "synthetic_content_assessment": "CONFLICTING_DETECTOR_SIGNALS",
-            "recommended_overall_status": "INCONCLUSIVE",
-            "reason": f"The pretrained ML detector produced {ml} while the spectral forensic heuristic produced {sp}; human review is recommended.",
-        }
-    if stability == "LOW" and ("ELEVATED" in {sp, ml} or "MODERATE" in {sp, ml}):
-        return {
-            "synthetic_content_assessment": "INCONCLUSIVE",
-            "recommended_overall_status": "INCONCLUSIVE",
-            "reason": "Detector signal changed across image transformations (LOW stability); human review recommended.",
-        }
-    if sp == "ELEVATED" and ml == "ELEVATED":
-        return {
+            "primary_detector": "PRETRAINED_ML",
+            "primary_detector_status": "EXECUTED",
+            "secondary_detector": "SPECTRAL_HEURISTIC",
             "synthetic_content_assessment": "ELEVATED_SYNTHETIC_SIGNAL",
+            "synthetic_assessment_reliability": rel,
             "recommended_overall_status": "REVIEW_SUGGESTED",
-            "reason": "Both spectral heuristic and pretrained ML detector produced elevated synthetic-content signals.",
+            "reason": reason,
         }
-    if ml == "ELEVATED" and sp in {"MODERATE", "INCONCLUSIVE"}:
+
+    if ml == "MODERATE":
+        rel = "MODERATE" if sp in {"MODERATE", "ELEVATED"} else "LOW"
         return {
-            "synthetic_content_assessment": "ELEVATED_SYNTHETIC_SIGNAL" if sp == "MODERATE" else "POSSIBLE_SYNTHETIC_CONTENT",
-            "recommended_overall_status": "REVIEW_SUGGESTED",
-            "reason": f"Pretrained ML detector produced an elevated synthetic-content signal (spectral={sp}).",
-        }
-    if sp == "ELEVATED" and ml in {"MODERATE", "INCONCLUSIVE"}:
-        return {
+            "primary_detector": "PRETRAINED_ML",
+            "primary_detector_status": "EXECUTED",
+            "secondary_detector": "SPECTRAL_HEURISTIC",
             "synthetic_content_assessment": "POSSIBLE_SYNTHETIC_CONTENT",
+            "synthetic_assessment_reliability": rel,
             "recommended_overall_status": "REVIEW_SUGGESTED",
-            "reason": f"Spectral forensic heuristic produced an elevated synthetic-content signal (pretrained={ml}).",
+            "reason": f"Primary pretrained detector produced MODERATE signal (spectral={sp}).",
         }
-    if "MODERATE" in {sp, ml}:
-        return {
-            "synthetic_content_assessment": "POSSIBLE_SYNTHETIC_CONTENT",
-            "recommended_overall_status": "REVIEW_SUGGESTED",
-            "reason": f"Moderate synthetic-content signal observed (spectral={sp}, pretrained={ml}).",
-        }
+
+    # ml == "LOW"
+    rel = "HIGH" if sp == "LOW" else "MODERATE"
     return {
+        "primary_detector": "PRETRAINED_ML",
+        "primary_detector_status": "EXECUTED",
+        "secondary_detector": "SPECTRAL_HEURISTIC",
         "synthetic_content_assessment": "NO_SIGNIFICANT_SIGNAL",
+        "synthetic_assessment_reliability": rel,
         "recommended_overall_status": "NO_SIGNIFICANT_INDICATORS",
         "reason": "",
     }

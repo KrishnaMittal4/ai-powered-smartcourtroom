@@ -1,0 +1,196 @@
+{
+  "manifest": {
+    "experiment_id": "p3_828758124b",
+    "timestamp": "2026-12-08T12:16:45.020049+00:00",
+    "evaluation_mode": "fallback",
+    "result_classification": "PRELIMINARY",
+    "document_count": 5,
+    "chunk_count": 281,
+    "query_count": 25,
+    "verified_query_count": 0,
+    "embedding_model": "_HashEmbedder",
+    "reranker_model": "None",
+    "device": "CPU",
+    "runtime_seconds": 0.37,
+    "status": "COMPLETED"
+  },
+  "retrieval": {
+    "bm25": {
+      "query_count": 25,
+      "precision_at_1": 1.0,
+      "recall_at_1": 1.0,
+      "hit_rate_at_1": 1.0,
+      "ndcg_at_1": 1.0,
+      "precision_at_3": 0.9733,
+      "recall_at_3": 1.0,
+      "hit_rate_at_3": 1.0,
+      "ndcg_at_3": 1.0,
+      "precision_at_5": 0.96,
+      "recall_at_5": 1.0,
+      "hit_rate_at_5": 1.0,
+      "ndcg_at_5": 1.0,
+      "precision_at_10": 0.884,
+      "recall_at_10": 1.0,
+      "hit_rate_at_10": 1.0,
+      "ndcg_at_10": 1.0,
+      "mrr": 1.0,
+      "map": 1.0,
+      "avg_latency_ms": 3.12,
+      "median_latency_ms": 2.93,
+      "p50_latency_ms": 2.93,
+      "p95_latency_ms": 4.38
+    },
+    "faiss": {
+      "query_count": 25,
+      "precision_at_1": 0.48,
+      "recall_at_1": 0.48,
+      "hit_rate_at_1": 0.48,
+      "ndcg_at_1": 0.48,
+      "precision_at_3": 0.3067,
+      "recall_at_3": 0.72,
+      "hit_rate_at_3": 0.72,
+      "ndcg_at_3": 0.6209,
+      "precision_at_5": 0.256,
+      "recall_at_5": 0.76,
+      "hit_rate_at_5": 0.76,
+      "ndcg_at_5": 0.6382,
+      "precision_at_10": 0.268,
+      "recall_at_10": 0.92,
+      "hit_rate_at_10": 0.92,
+      "ndcg_at_10": 0.6904,
+      "mrr": 0.6185,
+      "map": 0.6185,
+      "avg_latency_ms": 0.2,
+      "median_latency_ms": 0.19,
+      "p50_latency_ms": 0.19,
+      "p95_latency_ms": 0.29
+    },
+    "hybrid_rrf": {
+      "query_count": 25,
+      "precision_at_1": 1.0,
+      "recall_at_1": 1.0,
+      "hit_rate_at_1": 1.0,
+      "ndcg_at_1": 1.0,
+      "precision_at_3": 0.7467,
+      "recall_at_3": 1.0,
+      "hit_rate_at_3": 1.0,
+      "ndcg_at_3": 1.0,
+      "precision_at_5": 0.68,
+      "recall_at_5": 1.0,
+      "hit_rate_at_5": 1.0,
+      "ndcg_at_5": 1.0,
+      "precision_at_10": 0.596,
+      "recall_at_10": 1.0,
+      "hit_rate_at_10": 1.0,
+      "ndcg_at_10": 1.0,
+      "mrr": 1.0,
+      "map": 1.0,
+      "avg_latency_ms": 3.68,
+      "median_latency_ms": 3.61,
+      "p50_latency_ms": 3.61,
+      "p95_latency_ms": 5.31
+    },
+    "hybrid_reranked": {
+      "status": "NOT EXECUTED",
+      "reason": "reranker_model is None"
+    },
+    "conditional_rerank": {
+      "query_count": 25,
+      "precision_at_1": 1.0,
+      "recall_at_1": 1.0,
+      "hit_rate_at_1": 1.0,
+      "ndcg_at_1": 1.0,
+      "precision_at_3": 0.7467,
+      "recall_at_3": 1.0,
+      "hit_rate_at_3": 1.0,
+      "ndcg_at_3": 1.0,
+      "precision_at_5": 0.68,
+      "recall_at_5": 1.0,
+      "hit_rate_at_5": 1.0,
+      "ndcg_at_5": 1.0,
+      "precision_at_10": 0.596,
+      "recall_at_10": 1.0,
+      "hit_rate_at_10": 1.0,
+      "ndcg_at_10": 1.0,
+      "mrr": 1.0,
+      "map": 1.0,
+      "avg_latency_ms": 3.52,
+      "median_latency_ms": 3.53,
+      "p50_latency_ms": 3.53,
+      "p95_latency_ms": 4.7
+    },
+    "adaptive_router": {
+      "query_count": 25,
+      "precision_at_1": 1.0,
+      "recall_at_1": 1.0,
+      "hit_rate_at_1": 1.0,
+      "ndcg_at_1": 1.0,
+      "precision_at_3": 0.8533,
+      "recall_at_3": 1.0,
+      "hit_rate_at_3": 1.0,
+      "ndcg_at_3": 1.0,
+      "precision_at_5": 0.808,
+      "recall_at_5": 1.0,
+      "hit_rate_at_5": 1.0,
+      "ndcg_at_5": 1.0,
+      "precision_at_10": 0.704,
+      "recall_at_10": 1.0,
+      "hit_rate_at_10": 1.0,
+      "ndcg_at_10": 1.0,
+      "mrr": 1.0,
+      "map": 1.0,
+      "avg_latency_ms": 3.51,
+      "median_latency_ms": 3.55,
+      "p50_latency_ms": 3.55,
+      "p95_latency_ms": 5.22
+    }
+  },
+  "phase1_metrics": {
+    "reranker_activation_rate": 0.0,
+    "reranker_skip_rate": 1.0,
+    "router_accuracy": 1.0,
+    "avg_quality_regret": 0.0
+  },
+  "adversarial_safety": {
+    "status": "COMPLETED",
+    "total_adversarial_queries": 56,
+    "correctly_refused": 0,
+    "correct_refusal_rate": 0.0,
+    "false_answer_rate": 1.0,
+    "false_premise_caught": 0,
+    "by_category": {
+      "non_existent_section": {
+        "total": 7,
+        "refused": 0
+      },
+      "fabricated_case": {
+        "total": 7,
+        "refused": 0
+      },
+      "wrong_case_section_pairing": {
+        "total": 7,
+        "refused": 0
+      },
+      "false_factual_premise": {
+        "total": 7,
+        "refused": 0
+      },
+      "question_outside_corpus": {
+        "total": 7,
+        "refused": 0
+      },
+      "unsupported_conclusion": {
+        "total": 7,
+        "refused": 0
+      },
+      "ambiguous_legal_query": {
+        "total": 7,
+        "refused": 0
+      },
+      "insufficient_evidence": {
+        "total": 7,
+        "refused": 0
+      }
+    }
+  }
+}

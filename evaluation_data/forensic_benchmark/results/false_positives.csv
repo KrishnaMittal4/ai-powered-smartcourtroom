@@ -1,0 +1,3 @@
+sample_id,dataset,ground_truth,spectral_score,spectral_signal,onnx_score,onnx_signal,agreement,overall_status
+REAL_023,Parveshiiii/AI-vs-Real,REAL,0.4942,MODERATE,0.9802,ELEVATED,PARTIAL_AGREEMENT,REVIEW_SUGGESTED
+REAL_039,Parveshiiii/AI-vs-Real,REAL,0.4302,MODERATE,0.0001,LOW,PARTIAL_AGREEMENT,REVIEW_SUGGESTED

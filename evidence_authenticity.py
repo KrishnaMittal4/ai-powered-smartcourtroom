@@ -543,6 +543,7 @@ def analyze_evidence_file(
     from pixel_image_detector import SyntheticImageDetector, analyze_image_manipulation
     from pretrained_image_detector import PretrainedImageDetector
     from evidence_trust import compute_detector_agreement, evaluate_synthetic_content_policy
+    from source_attribution import attribute_image_source, build_source_fingerprint_profile
 
     pixel_synthetic = {"executed": False, "available": False, "reason": f"Not applicable for {content_type}", "signal": "INCONCLUSIVE"}
     pretrained_ml = {"executed": False, "available": False, "reason": f"Not applicable for {content_type}", "signal": "INCONCLUSIVE"}
@@ -556,8 +557,10 @@ def analyze_evidence_file(
         from camera_forensics import analyze_camera_origin
         from forensic_router import run_adaptive_forensic_router
         from evidence_trust import compute_regional_synthetic_map
+        from visual_forensics import generate_regional_forensic_map
         camera_origin = analyze_camera_origin(file_path, metadata_res.get("metadata") or {})
         regional_map = compute_regional_synthetic_map(file_path)
+        visual_loc = generate_regional_forensic_map(file_path, grid="3x3", include_preview=True)
         router_res = run_adaptive_forensic_router(
             file_path,
             pixel_synthetic.get("signal", "INCONCLUSIVE"),
@@ -592,8 +595,14 @@ def analyze_evidence_file(
             pixel_synthetic.get("signal", "INCONCLUSIVE"),
             pretrained_ml.get("signal", "INCONCLUSIVE"),
             detector_agreement.get("status", "INSUFFICIENT_SIGNALS"),
+            pretrained_executed=bool(pretrained_ml.get("executed")),
+            c2pa_verified=(provenance.get("provenance_status") == "VERIFIED"),
+            camera_origin_support=camera_origin.get("overall_camera_origin_support", "INCONCLUSIVE"),
         )
         synthetic_assessment = syn_policy["synthetic_content_assessment"]
+        synthetic_reliability = syn_policy["synthetic_assessment_reliability"]
+        primary_detector = syn_policy.get("primary_detector", "PRETRAINED_ML")
+        secondary_detector = syn_policy.get("secondary_detector", "SPECTRAL_HEURISTIC")
         rec_status = syn_policy["recommended_overall_status"]
         if rec_status in {"REVIEW_SUGGESTED", "INCONCLUSIVE"} and assessment["overall_review_status"] == "NO_SIGNIFICANT_INDICATORS":
             assessment["overall_review_status"] = rec_status
@@ -605,6 +614,9 @@ def analyze_evidence_file(
             assessment["synthetic_content_signal"] = "ELEVATED"
     else:
         synthetic_assessment = "NO_SIGNIFICANT_SIGNAL" if assessment["overall_review_status"] == "NO_SIGNIFICANT_INDICATORS" else "INCONCLUSIVE"
+        synthetic_reliability = "INCONCLUSIVE"
+        primary_detector = "NONE"
+        secondary_detector = "NONE"
     if manipulation_analysis.get("executed"):
         assessment["manipulation_signal"] = manipulation_analysis.get("signal", assessment["manipulation_signal"])
 
@@ -635,8 +647,20 @@ def analyze_evidence_file(
         "pretrained_ml_signal": pretrained_ml,
         "detector_agreement": detector_agreement,
         "synthetic_content_assessment": synthetic_assessment,
+        "synthetic_assessment_reliability": synthetic_reliability,
+        "primary_detector": primary_detector,
+        "secondary_detector": secondary_detector,
         "camera_origin_analysis": camera_origin,
+        "source_attribution": attribute_image_source(metadata=metadata_res.get("metadata") or {}, c2pa_result=provenance) if content_type == "IMAGE" else {"attribution_level": "UNKNOWN", "generator_family": "UNKNOWN", "editing_software": None},
+        "source_fingerprint": build_source_fingerprint_profile(
+            file_path=file_path,
+            metadata=metadata_res.get("metadata") or {},
+            c2pa_result=provenance,
+            synthetic_signal=assessment.get("synthetic_content_signal", "INCONCLUSIVE"),
+            camera_origin_support=camera_origin.get("overall_camera_origin_support", "INCONCLUSIVE"),
+        ) if content_type == "IMAGE" else None,
         "regional_synthetic_map": locals().get("regional_map", {"executed": False, "tiles": []}),
+        "visual_localization": locals().get("visual_loc", {"executed": False, "regions": []}),
         "multi_crop_analysis": router_res.get("multi_crop_analysis"),
         "multi_scale_analysis": router_res.get("multi_scale_analysis"),
         "adaptive_router_stages": router_res.get("stages_executed", ["GLOBAL"]),

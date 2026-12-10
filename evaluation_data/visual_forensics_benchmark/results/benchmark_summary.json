@@ -1,0 +1,23 @@
+{
+  "total_samples": 50,
+  "spectral_3x3": {
+    "grid": "3x3",
+    "region_precision": 0.2857,
+    "region_recall": 0.1786,
+    "region_f1": 0.2198,
+    "top1_hit_rate": 0.4,
+    "top3_hit_rate": 0.68,
+    "genuine_false_alert_rate": 0.44,
+    "avg_latency_ms": 320.68
+  },
+  "spectral_4x4": {
+    "grid": "4x4",
+    "region_precision": 0.2949,
+    "region_recall": 0.25,
+    "region_f1": 0.2706,
+    "top1_hit_rate": 0.48,
+    "top3_hit_rate": 0.72,
+    "genuine_false_alert_rate": 0.56,
+    "avg_latency_ms": 420.46
+  }
+}

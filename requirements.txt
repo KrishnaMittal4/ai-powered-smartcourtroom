@@ -16,14 +16,15 @@ gunicorn>=22.0.0          # production WSGI/ASGI runner (Render)
 python-multipart>=0.0.9   # needed for UploadFile support in FastAPI
 
 # ── LLM / AI ───────────────────────────────────────────────────────────────
-groq>=0.9.0
+groq>=1.0.0,<2.0.0
 google-genai>=1.0.0
 langgraph>=0.2.0
 
 # ── Utilities ─────────────────────────────────────────────────────────────
 python-dotenv>=1.0.0
-httpx>=0.27.0
+httpx>=0.28.0,<1.0.0
 reportlab>=4.2.0
+pyhanko>=0.31.0
 sentry-sdk[fastapi]>=2.0.0
 redis>=5.0.0
 pytest>=8.0.0

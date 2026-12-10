@@ -63,6 +63,11 @@ export default function EvidenceAuthenticityView({ caseId }) {
   const [analyzingId, setAnalyzingId] = useState(null)
   const [selected, setSelected] = useState(null)
   const [drawerTab, setDrawerTab] = useState('overview')
+  const [visualMode, setVisualMode] = useState('overlay')
+  const [visualSignal, setVisualSignal] = useState('SPECTRAL')
+  const [overlayOpacity, setOverlayOpacity] = useState(0.45)
+  const [showBorders, setShowBorders] = useState(true)
+  const [selectedRegion, setSelectedRegion] = useState(null)
   const [reviewNote, setReviewNote] = useState('')
   const [savingReview, setSavingReview] = useState(false)
   const [reviewSavedMsg, setReviewSavedMsg] = useState('')
@@ -336,6 +341,7 @@ export default function EvidenceAuthenticityView({ caseId }) {
             <div style={{ display: 'flex', gap: '6px', padding: '10px 18px', borderBottom: '1px solid var(--rule)', flexWrap: 'wrap' }}>
               {[
                 ['overview', '📊 Detectors & Why Flagged'],
+                ['visual', '🖼️ Visual Analysis'],
                 ['crops', '🔲 Multi-Crop & Scale'],
                 ['camera', '📷 Camera & Trace'],
                 ['custody', '⛓ Chain of Custody'],
@@ -354,21 +360,115 @@ export default function EvidenceAuthenticityView({ caseId }) {
             </div>
 
             <div className="doc-split-drawer-body">
+              {drawerTab === 'visual' && (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                  {selected.visual_localization?.executed && selected.visual_localization?.preview_b64 ? (
+                    <>
+                      <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between' }}>
+                        <div style={{ display: 'flex', gap: '6px' }}>
+                          {[['original', 'Original'], ['overlay', 'Overlay'], ['side', 'Side-by-Side']].map(([m, lbl]) => (
+                            <button key={m} type="button" className={visualMode === m ? 'btn-primary' : 'btn-secondary'} style={{ fontSize: '0.75rem', padding: '4px 10px' }} onClick={() => setVisualMode(m)}>{lbl}</button>
+                          ))}
+                        </div>
+                        <div style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
+                          <button type="button" className={visualSignal === 'SPECTRAL' ? 'btn-primary' : 'btn-secondary'} style={{ fontSize: '0.75rem', padding: '4px 10px' }} onClick={() => setVisualSignal('SPECTRAL')}>Spectral</button>
+                          {selected.manipulation_analysis?.ela_heatmap_b64 && (
+                            <button type="button" className={visualSignal === 'ELA' ? 'btn-primary' : 'btn-secondary'} style={{ fontSize: '0.75rem', padding: '4px 10px' }} onClick={() => setVisualSignal('ELA')}>ELA Residual</button>
+                          )}
+                          <label style={{ fontSize: '0.74rem', display: 'flex', alignItems: 'center', gap: '4px' }}>
+                            Opacity
+                            <input type="range" min="0" max="1" step="0.05" value={overlayOpacity} onChange={(e) => setOverlayOpacity(parseFloat(e.target.value))} style={{ width: '70px' }} />
+                          </label>
+                          <label style={{ fontSize: '0.74rem', display: 'flex', alignItems: 'center', gap: '4px', cursor: 'pointer' }}>
+                            <input type="checkbox" checked={showBorders} onChange={(e) => setShowBorders(e.target.checked)} /> Borders
+                          </label>
+                        </div>
+                      </div>
+
+                      <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap', alignItems: 'flex-start' }}>
+                        {visualMode === 'side' && (
+                          <img src={`data:image/jpeg;base64,${selected.visual_localization.preview_b64}`} alt="Original Evidence" style={{ width: '260px', borderRadius: '8px', border: '1px solid var(--rule)' }} />
+                        )}
+                        <div style={{ position: 'relative', display: 'inline-block', maxWidth: '340px', width: '100%' }}>
+                          <img
+                            src={visualSignal === 'ELA' && selected.manipulation_analysis?.ela_heatmap_b64
+                              ? `data:image/jpeg;base64,${selected.manipulation_analysis.ela_heatmap_b64}`
+                              : `data:image/jpeg;base64,${selected.visual_localization.preview_b64}`}
+                            alt="Forensic Visual Analysis"
+                            style={{ width: '100%', display: 'block', borderRadius: '8px', border: '1px solid var(--rule)' }}
+                          />
+                          {visualMode !== 'original' && visualSignal === 'SPECTRAL' && (selected.visual_localization.regions || []).map((rg) => {
+                            const bg = rg.signal_band === 'ELEVATED' ? `rgba(220,38,38,${overlayOpacity})` : rg.signal_band === 'MODERATE' ? `rgba(245,158,11,${overlayOpacity})` : `rgba(16,185,129,${overlayOpacity * 0.45})`
+                            const isSel = selectedRegion?.region_id === rg.region_id
+                            return (
+                              <button
+                                key={rg.region_id}
+                                type="button"
+                                onClick={() => setSelectedRegion(rg)}
+                                title={`${rg.region_id}: ${rg.signal_band} (${rg.normalized_score})`}
+                                style={{
+                                  position: 'absolute',
+                                  left: `${rg.normalized_x * 100}%`,
+                                  top: `${rg.normalized_y * 100}%`,
+                                  width: `${rg.normalized_width * 100}%`,
+                                  height: `${rg.normalized_height * 100}%`,
+                                  background: bg,
+                                  border: isSel ? '2px solid #fff' : showBorders ? '1px solid rgba(255,255,255,0.35)' : 'none',
+                                  cursor: 'pointer',
+                                  padding: 0,
+                                }}
+                              />
+                            )
+                          })}
+                        </div>
+
+                        <div style={{ flex: 1, minWidth: '220px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                          <div className="drawer-reason-card">
+                            <strong>Top Forensic Regions ({selected.visual_localization.grid})</strong>
+                            <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', marginTop: '6px' }}>
+                              {(selected.visual_localization.top_regions || []).map((tr) => (
+                                <button key={tr.region_id} type="button" className="source-inspect-btn" onClick={() => setSelectedRegion((selected.visual_localization.regions || []).find((x) => x.region_id === tr.region_id))}>
+                                  {tr.region_id} · {tr.signal_band}
+                                </button>
+                              ))}
+                            </div>
+                          </div>
+                          {selectedRegion && (
+                            <div className="drawer-reason-card">
+                              <strong>Region {selectedRegion.region_id}</strong>
+                              <div style={{ fontSize: '0.78rem', marginTop: '4px' }}>
+                                <div>Signal: <strong>{selectedRegion.signal_band}</strong> (Score: {selectedRegion.normalized_score})</div>
+                                <div>Detector: {selectedRegion.detector} · Reliability: {selectedRegion.reliability}</div>
+                              </div>
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                      <div style={{ fontSize: '0.72rem', color: 'var(--ink-muted)' }}>
+                        ⚠ Highlighted regions indicate stronger forensic signals and do not by themselves prove that those pixels were AI-generated or manipulated.
+                      </div>
+                    </>
+                  ) : (
+                    <div className="drawer-reason-card">Visual forensic overlay is unavailable for this file type.</div>
+                  )}
+                </div>
+              )}
+
               {drawerTab === 'overview' && (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
                   <ScoreMeter
-                    title="Spectral Forensic Heuristic"
+                    title="Primary Synthetic Detector (Pretrained ML)"
+                    subtitle={selected.pretrained_ml_signal?.executed ? `${selected.pretrained_ml_signal.model} (ONNX Runtime)` : 'Not executed in Standard Mode'}
+                    executed={selected.pretrained_ml_signal?.executed}
+                    rawScore={selected.pretrained_ml_signal?.raw_score}
+                    signal={selected.pretrained_ml_signal?.signal}
+                  />
+                  <ScoreMeter
+                    title="Secondary Forensic Heuristic (Spectral)"
                     subtitle={selected.pixel_synthetic_signal?.model || 'numpy-spectral-forensic-v1'}
                     executed={selected.pixel_synthetic_signal?.executed}
                     rawScore={selected.pixel_synthetic_signal?.raw_score}
                     signal={selected.pixel_synthetic_signal?.signal}
-                  />
-                  <ScoreMeter
-                    title="Pretrained ML Synthetic-Image Classifier"
-                    subtitle={selected.pretrained_ml_signal?.executed ? `${selected.pretrained_ml_signal.model} (ONNX Runtime)` : 'Not configured in Standard Mode'}
-                    executed={selected.pretrained_ml_signal?.executed}
-                    rawScore={selected.pretrained_ml_signal?.raw_score}
-                    signal={selected.pretrained_ml_signal?.signal}
                   />
                   <ScoreMeter
                     title="Manipulation / Recompression Analysis"
@@ -471,6 +571,20 @@ export default function EvidenceAuthenticityView({ caseId }) {
                       ))}
                     </div>
                   </div>
+                  {selected.source_fingerprint && (
+                    <div className="drawer-reason-card">
+                      <strong>Source & Provenance Fingerprinting</strong>
+                      <div style={{ fontSize: '0.8rem', marginTop: '6px', display: 'flex', flexDirection: 'column', gap: '3px' }}>
+                        <div>Possible Generator Family: <strong>{selected.source_fingerprint.possible_generator_family}</strong> ({selected.source_fingerprint.attribution_level})</div>
+                        {selected.source_fingerprint.workflow_tool && <div>Workflow Tool: <strong>{selected.source_fingerprint.workflow_tool}</strong></div>}
+                        {selected.source_fingerprint.editing_software && <div>Editing Software: <strong>{selected.source_fingerprint.editing_software}</strong></div>}
+                        <div>Source Consistency: <strong>{selected.source_fingerprint.source_consistency}</strong> · Reliability: <strong>{selected.source_fingerprint.reliability}</strong></div>
+                        {selected.source_fingerprint.conflicting_signals?.length > 0 && (
+                          <div style={{ color: '#f87171', fontSize: '0.75rem' }}>⚠ {selected.source_fingerprint.conflicting_signals.join(' ')}</div>
+                        )}
+                      </div>
+                    </div>
+                  )}
                 </div>
               )}
 

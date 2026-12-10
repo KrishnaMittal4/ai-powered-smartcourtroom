@@ -229,3 +229,23 @@ class BenchmarkRetrievalEngine:
         for rank, item in enumerate(candidates[:top_k], start=1):
             item["rank"] = rank
         return candidates[:top_k], (time.perf_counter() - t0) * 1000.0
+
+    def retrieve_conditional_rerank(
+        self,
+        query: str,
+        top_k: int = 10,
+    ) -> Tuple[List[Dict[str, Any]], float, Dict[str, Any]]:
+        """Use the cross-encoder only for difficult queries when it is available."""
+        from evaluation_framework.router import classify_query
+
+        classification = classify_query(query)
+        should_rerank = self.reranker_model is not None and classification["difficulty"] == "hard"
+        if should_rerank:
+            results, latency = self.retrieve_hybrid_reranked(query, top_k=top_k)
+        else:
+            results, latency = self.retrieve_hybrid_rrf(query, top_k=top_k)
+        return results, latency, {
+            "reranker_executed": should_rerank,
+            "query_type": classification["query_type"],
+            "difficulty": classification["difficulty"],
+        }

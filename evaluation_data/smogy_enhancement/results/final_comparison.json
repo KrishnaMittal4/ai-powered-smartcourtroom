@@ -1,0 +1,250 @@
+{
+  "policy_version": "SMOGY_ENHANCED_V1",
+  "frozen_threshold": 0.75,
+  "validation_baseline": {
+    "tp": 48,
+    "tn": 44,
+    "fp": 6,
+    "fn": 2,
+    "inconclusive": 0,
+    "coverage": 1.0,
+    "accuracy": 0.92,
+    "accuracy_ci95": [
+      0.85,
+      0.9589
+    ],
+    "precision": 0.8889,
+    "recall": 0.96,
+    "recall_ci95": [
+      0.8654,
+      0.989
+    ],
+    "specificity": 0.88,
+    "fpr": 0.12,
+    "fpr_ci95": [
+      0.0562,
+      0.2381
+    ],
+    "fnr": 0.04,
+    "f1": 0.9231
+  },
+  "validation_tta_sweep": {
+    "0.4": {
+      "tp": 48,
+      "tn": 43,
+      "fp": 7,
+      "fn": 2,
+      "inconclusive": 0,
+      "coverage": 1.0,
+      "accuracy": 0.91,
+      "accuracy_ci95": [
+        0.8377,
+        0.9519
+      ],
+      "precision": 0.8727,
+      "recall": 0.96,
+      "recall_ci95": [
+        0.8654,
+        0.989
+      ],
+      "specificity": 0.86,
+      "fpr": 0.14,
+      "fpr_ci95": [
+        0.0695,
+        0.2619
+      ],
+      "fnr": 0.04,
+      "f1": 0.9143
+    },
+    "0.5": {
+      "tp": 48,
+      "tn": 44,
+      "fp": 6,
+      "fn": 2,
+      "inconclusive": 0,
+      "coverage": 1.0,
+      "accuracy": 0.92,
+      "accuracy_ci95": [
+        0.85,
+        0.9589
+      ],
+      "precision": 0.8889,
+      "recall": 0.96,
+      "recall_ci95": [
+        0.8654,
+        0.989
+      ],
+      "specificity": 0.88,
+      "fpr": 0.12,
+      "fpr_ci95": [
+        0.0562,
+        0.2381
+      ],
+      "fnr": 0.04,
+      "f1": 0.9231
+    },
+    "0.55": {
+      "tp": 48,
+      "tn": 44,
+      "fp": 6,
+      "fn": 2,
+      "inconclusive": 0,
+      "coverage": 1.0,
+      "accuracy": 0.92,
+      "accuracy_ci95": [
+        0.85,
+        0.9589
+      ],
+      "precision": 0.8889,
+      "recall": 0.96,
+      "recall_ci95": [
+        0.8654,
+        0.989
+      ],
+      "specificity": 0.88,
+      "fpr": 0.12,
+      "fpr_ci95": [
+        0.0562,
+        0.2381
+      ],
+      "fnr": 0.04,
+      "f1": 0.9231
+    },
+    "0.65": {
+      "tp": 47,
+      "tn": 45,
+      "fp": 5,
+      "fn": 3,
+      "inconclusive": 0,
+      "coverage": 1.0,
+      "accuracy": 0.92,
+      "accuracy_ci95": [
+        0.85,
+        0.9589
+      ],
+      "precision": 0.9038,
+      "recall": 0.94,
+      "recall_ci95": [
+        0.8378,
+        0.9794
+      ],
+      "specificity": 0.9,
+      "fpr": 0.1,
+      "fpr_ci95": [
+        0.0435,
+        0.2136
+      ],
+      "fnr": 0.06,
+      "f1": 0.9216
+    },
+    "0.75": {
+      "tp": 47,
+      "tn": 46,
+      "fp": 4,
+      "fn": 3,
+      "inconclusive": 0,
+      "coverage": 1.0,
+      "accuracy": 0.93,
+      "accuracy_ci95": [
+        0.8625,
+        0.9657
+      ],
+      "precision": 0.9216,
+      "recall": 0.94,
+      "recall_ci95": [
+        0.8378,
+        0.9794
+      ],
+      "specificity": 0.92,
+      "fpr": 0.08,
+      "fpr_ci95": [
+        0.0315,
+        0.1884
+      ],
+      "fnr": 0.06,
+      "f1": 0.9307
+    },
+    "0.85": {
+      "tp": 46,
+      "tn": 46,
+      "fp": 4,
+      "fn": 4,
+      "inconclusive": 0,
+      "coverage": 1.0,
+      "accuracy": 0.92,
+      "accuracy_ci95": [
+        0.85,
+        0.9589
+      ],
+      "precision": 0.92,
+      "recall": 0.92,
+      "recall_ci95": [
+        0.8116,
+        0.9685
+      ],
+      "specificity": 0.92,
+      "fpr": 0.08,
+      "fpr_ci95": [
+        0.0315,
+        0.1884
+      ],
+      "fnr": 0.08,
+      "f1": 0.92
+    }
+  },
+  "test_baseline": {
+    "tp": 48,
+    "tn": 49,
+    "fp": 1,
+    "fn": 2,
+    "inconclusive": 0,
+    "coverage": 1.0,
+    "accuracy": 0.97,
+    "accuracy_ci95": [
+      0.9155,
+      0.9897
+    ],
+    "precision": 0.9796,
+    "recall": 0.96,
+    "recall_ci95": [
+      0.8654,
+      0.989
+    ],
+    "specificity": 0.98,
+    "fpr": 0.02,
+    "fpr_ci95": [
+      0.0035,
+      0.105
+    ],
+    "fnr": 0.04,
+    "f1": 0.9697
+  },
+  "test_enhanced": {
+    "tp": 47,
+    "tn": 49,
+    "fp": 1,
+    "fn": 3,
+    "inconclusive": 0,
+    "coverage": 1.0,
+    "accuracy": 0.96,
+    "accuracy_ci95": [
+      0.9016,
+      0.9843
+    ],
+    "precision": 0.9792,
+    "recall": 0.94,
+    "recall_ci95": [
+      0.8378,
+      0.9794
+    ],
+    "specificity": 0.98,
+    "fpr": 0.02,
+    "fpr_ci95": [
+      0.0035,
+      0.105
+    ],
+    "fnr": 0.06,
+    "f1": 0.9592
+  },
+  "avg_tta_latency_ms": 422.68
+}

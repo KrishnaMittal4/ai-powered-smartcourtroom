@@ -175,6 +175,8 @@ def _rest(table: str, query: str = "") -> str:
 
 
 def _eq(value: Any) -> str:
+    if value is None:
+        return "is.null"
     return urllib.parse.quote(f"eq.{value}", safe="")
 
 

@@ -154,43 +154,113 @@ def retrieve_grounded_judgment_passages(
     return petitioner_passages, respondent_passages
 
 
-def verify_grounded_claims(raw_text: str, submissions: List[str]) -> Dict[str, Any]:
-    """
-    Validates that cited legal assertions, statutory numbers, and dates in the debate
-    have truthful grounding in the raw judgment text.
-    """
-    lower_raw = raw_text.lower()
-    
-    # Extract statutory mentions (e.g. Section 138, NI Act, Order 39)
-    statutes_found = set(re.findall(r"(?:section\s+\d+[a-z]?|order\s+\d+|article\s+\d+)", lower_raw))
-    
-    total_claims = 0
-    verified_claims = 0
-    checked_items = []
+_STATUTE_CITATION_RE = re.compile(
+    r"\b(?:section|sec\.?|article)\s+\d+[a-z]?\b"
+    r"|\border\s+\d+(?:\s+rule\s+\d+[a-z]?)?\b",
+    re.IGNORECASE,
+)
+_MALFORMED_CITATION_RE = re.compile(
+    r"\b(?:section|sec\.?|article|order)\s+(?!\d)([a-z][\w-]*)",
+    re.IGNORECASE,
+)
+_CASE_CITATION_RE = re.compile(
+    r"\b[A-Z][\w.&'’-]*(?:\s+[A-Z][\w.&'’-]*){0,5}"
+    r"\s+v(?:s\.?)?\s+[A-Z][\w.&'’-]*(?:\s+[A-Z][\w.&'’-]*){0,5}\b"
+)
 
-    for text in submissions:
-        # Check statutory references in counsel's speech
-        cited_statutes = set(re.findall(r"(?:section\s+\d+[a-z]?|order\s+\d+|article\s+\d+)", text.lower()))
-        for stat in cited_statutes:
-            total_claims += 1
-            is_valid = stat in statutes_found
-            if is_valid:
-                verified_claims += 1
-            checked_items.append({
-                "reference": stat.title(),
-                "status": "VERIFIED_IN_RECORD" if is_valid else "EXTRAPOLATED_STATUTE",
+
+def _citation_key(reference: str) -> str:
+    normalized = re.sub(r"\s+", " ", reference.strip().lower())
+    return re.sub(r"\bsec\.?\b", "section", normalized)
+
+
+def verify_grounded_claims(
+    raw_text: Optional[str],
+    submissions: List[str],
+) -> Dict[str, Any]:
+    """Check legal citations against the available judgment or retrieved evidence."""
+    nonempty_submissions = [text.strip() for text in submissions if isinstance(text, str) and text.strip()]
+    if not nonempty_submissions:
+        return {
+            "verified": False,
+            "status": "NO_TEXT_TO_VERIFY",
+            "reason": "No argument text was available for citation verification.",
+            "citations": [],
+            "grounding_score": 0.0,
+            "is_strictly_grounded": False,
+            "claims_checked": [],
+        }
+
+    source_text = raw_text.strip() if isinstance(raw_text, str) else ""
+    source_key = _citation_key(source_text)
+    citations: List[Dict[str, str]] = []
+    seen = set()
+
+    for submission in nonempty_submissions:
+        references = [
+            ("STATUTE", reference, "EXTRAPOLATED_STATUTE")
+            for reference in _STATUTE_CITATION_RE.findall(submission)
+        ]
+        references.extend(
+            ("CASE", reference, "UNSUPPORTED_CASE_CITATION")
+            for reference in _CASE_CITATION_RE.findall(submission)
+        )
+        references.extend(
+            ("MALFORMED", match.group(0), "MALFORMED_CITATION")
+            for match in _MALFORMED_CITATION_RE.finditer(submission)
+        )
+
+        for citation_type, reference, unsupported_status in references:
+            key = (citation_type, _citation_key(reference))
+            if key in seen:
+                continue
+            seen.add(key)
+
+            if citation_type == "MALFORMED":
+                status = unsupported_status
+            elif not source_text:
+                status = "NOT_VERIFIABLE_NO_SOURCE"
+            elif key[1] in source_key:
+                status = "VERIFIED_IN_RECORD"
+            else:
+                status = unsupported_status
+            citations.append({
+                "reference": reference.strip(),
+                "type": citation_type,
+                "status": status,
             })
 
-    # If no specific statutes, default grounding check based on text length
-    if total_claims == 0:
-        grounding_score = 100.0
+    if not citations:
+        return {
+            "verified": False,
+            "status": "NO_CITATIONS_FOUND",
+            "reason": "No legal citations were found in the available argument text.",
+            "citations": [],
+            "grounding_score": 0.0,
+            "is_strictly_grounded": False,
+            "claims_checked": [],
+        }
+
+    verified_count = sum(citation["status"] == "VERIFIED_IN_RECORD" for citation in citations)
+    grounding_score = round((verified_count / len(citations)) * 100.0, 1)
+    if not source_text and all(c["status"] != "MALFORMED_CITATION" for c in citations):
+        status = "NO_GROUNDING_TEXT"
+    elif verified_count == len(citations):
+        status = "VERIFIED"
     else:
-        grounding_score = round((verified_claims / total_claims) * 100.0, 1)
+        status = "UNSUPPORTED_CITATIONS"
 
     return {
+        "verified": status == "VERIFIED",
+        "status": status,
+        "reason": None if status == "VERIFIED" else "One or more citations could not be verified against the available record.",
+        "citations": citations,
         "grounding_score": grounding_score,
-        "is_strictly_grounded": grounding_score >= 80.0,
-        "claims_checked": checked_items,
+        "is_strictly_grounded": status == "VERIFIED" and grounding_score >= 80.0,
+        "claims_checked": [
+            {"reference": citation["reference"].title(), "status": citation["status"]}
+            for citation in citations
+        ],
     }
 
 

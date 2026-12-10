@@ -1,0 +1,15 @@
+{
+  "experiment_id": "p3_4f03bd7f80",
+  "timestamp": "2026-12-08T17:53:01.560207+00:00",
+  "evaluation_mode": "fallback",
+  "result_classification": "PRELIMINARY",
+  "document_count": 5,
+  "chunk_count": 281,
+  "query_count": 25,
+  "verified_query_count": 0,
+  "embedding_model": "_HashEmbedder",
+  "reranker_model": "None",
+  "device": "CPU",
+  "runtime_seconds": 0.2,
+  "status": "COMPLETED"
+}

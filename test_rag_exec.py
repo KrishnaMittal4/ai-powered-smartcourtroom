@@ -1,53 +1,28 @@
-import pypdf
-import re
 import os
-from dotenv import load_dotenv
+import subprocess
+import sys
+from pathlib import Path
 
-load_dotenv()
+import pytest
 
-# Step 1: Ingestion
-pdf_path = "judgments/case1_cheque_bounce.pdf"
-reader = pypdf.PdfReader(pdf_path)
-full_text = reader.pages[0].extract_text()
 
-# Step 2: Chunking by numbered paragraphs
-raw_chunks = re.split(r'\n(?=\d+\.\s)', full_text)
-chunks = [c.strip() for c in raw_chunks if c.strip()]
-print(f"[RAG INGESTION] Indexed {len(chunks)} chunks from {pdf_path}")
+ROOT = Path(__file__).resolve().parent
+pytestmark = pytest.mark.integration
 
-# Step 3: Retrieval
-query = "What is the statutory presumption under Section 139 and how can it be rebutted?"
-query_terms = set(re.findall(r'\w+', query.lower()))
 
-scored = []
-for idx, ch in enumerate(chunks):
-    score = len(query_terms.intersection(set(re.findall(r'\w+', ch.lower()))))
-    scored.append((score, idx, ch))
+def test_groq_rag_generation():
+    if os.getenv("RUN_NETWORK_TESTS") != "1":
+        pytest.skip("Set RUN_NETWORK_TESTS=1 to run the Groq integration check.")
+    if not os.getenv("GROQ_API_KEY"):
+        pytest.skip("GROQ_API_KEY is required for the Groq integration check.")
 
-scored.sort(key=lambda x: x[0], reverse=True)
-top_score, top_idx, top_chunk = scored[0]
-
-print(f"\n[RAG RETRIEVAL] Best Matching Chunk #{top_idx+1} (Relevance Score: {top_score}):")
-print(f"\"{top_chunk.replace(chr(10), ' ')[:280]}...\"")
-
-# Step 4: Grounded Generation via Groq
-import groq
-client = groq.Groq(api_key=os.getenv("GROQ_API_KEY"))
-
-prompt = f"""You are a Legal RAG assistant. Answer the user query using ONLY the provided case passage below.
-
-Retrieved Case Passage:
-\"\"\"{top_chunk}\"\"\"
-
-Question: {query}
-
-Provide a structured legal answer citing the specific paragraph.
-"""
-
-resp = client.chat.completions.create(
-    model="openai/gpt-oss-20b",
-    messages=[{"role": "user", "content": prompt}]
-)
-
-print("\n[RAG GENERATED & GROUNDED ANSWER]")
-print(resp.choices[0].message.content)
+    completed = subprocess.run(
+        [sys.executable, str(ROOT / "integration_rag_exec.py")],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        timeout=180,
+        check=False,
+    )
+    output = completed.stdout + completed.stderr
+    assert completed.returncode == 0, output[-6000:]
