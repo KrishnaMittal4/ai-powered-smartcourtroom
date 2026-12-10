@@ -18,7 +18,7 @@ rank-bm25>=0.2.2
 fastapi>=0.111.0
 uvicorn[standard]>=0.29.0
 gunicorn>=22.0.0
-python-multipart>=0.0.9
+python-multipart>=0.0.34
 
 # ── LLM / AI ───────────────────────────────────────────────────────────────
 groq>=1.0.0,<2.0.0
