@@ -9,7 +9,7 @@
 
 # ── Core RAG pipeline ──────────────────────────────────────────────────────
 pdfplumber>=0.11.0
-faiss-cpu>=1.7.4
+faiss-cpu>=1.16.0
 # NO sentence-transformers here — saves 800 MB + 10 min build time
 numpy>=1.26.0
 rank-bm25>=0.2.2
